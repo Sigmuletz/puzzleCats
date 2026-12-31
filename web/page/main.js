@@ -11,6 +11,14 @@ const KEYS = {
 };
 const SKILLS = ['Pull', 'Stretch', 'Swipe'];
 
+// The drawn cats, cats/<name>.png. moves.blood says how each one is cut into frames.
+const PICTURES = [
+  'miuki_idle', 'miuki_walk', 'miuki_push', 'miuki_fright',
+  'missy_idle', 'missy_walk', 'missy_reach', 'missy_bridge', 'missy_charm', 'missy_fright',
+  'cranti_idle', 'cranti_walk', 'cranti_jump', 'cranti_climb', 'cranti_swipe', 'cranti_fright',
+];
+const pictures = {};
+
 const canvas = $('view'), ctx = canvas.getContext('2d');
 let game, exports, playing = false, status = -1, hint = '';
 let held = 0;      // keys that are down now
@@ -22,6 +30,8 @@ const css = c => {
   c >>>= 0;
   return `rgb(${c >>> 24} ${c >>> 16 & 255} ${c >>> 8 & 255} / ${(c & 255) / 255})`;
 };
+const decoder = new TextDecoder();
+const text = (ptr, len) => decoder.decode(new Uint8Array(exports.memory.buffer, ptr >>> 0, len >>> 0));
 const canvasCalls = {
   cv_rect(x, y, w, h, c) { ctx.fillStyle = css(c); ctx.fillRect(x, y, w, h); },
   cv_oval(x, y, rx, ry, turn, c) {
@@ -36,9 +46,16 @@ const canvasCalls = {
     ctx.strokeStyle = css(c); ctx.lineWidth = width; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(bx, by, x1, y1); ctx.stroke();
   },
+  cv_picture(ptr, len, sx, sy, sw, sh, x, y, w, h, dir) {
+    ctx.save();
+    ctx.translate(dir < 0 ? x + w : x, y);
+    if (dir < 0) ctx.scale(-1, 1);
+    ctx.drawImage(pictures[text(ptr, len)], sx, sy, sw, sh, 0, 0, w, h);
+    ctx.restore();
+  },
   cv_hint(ptr, len) {
-    const text = new TextDecoder().decode(new Uint8Array(exports.memory.buffer, ptr >>> 0, len >>> 0));
-    if (text !== hint) $('hint').textContent = hint = text;
+    const line = text(ptr, len);
+    if (line !== hint) $('hint').textContent = hint = line;
   },
 };
 
@@ -76,6 +93,7 @@ function play(bits) {
 function resize() {
   const w = Math.round(canvas.clientWidth * devicePixelRatio), h = Math.round(w * VIEW_H / VIEW_W);
   if (w && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h; }
+  ctx.imageSmoothingQuality = 'high';
 }
 function draw() {
   resize();
@@ -151,8 +169,14 @@ addEventListener('resize', () => { if (exports && !playing) draw(); });
 
 // ---- Start ----
 
+async function loadPicture(name) {
+  const image = new Image();
+  image.src = `cats/${name}.png`;
+  await image.decode();
+  pictures[name] = image;
+}
 async function load() {
-  const response = await fetch('puzzlecats.wasm');
+  const [response] = await Promise.all([fetch('puzzlecats.wasm'), ...PICTURES.map(loadPicture)]);
   if (!response.ok) throw new Error(`puzzlecats.wasm: ${response.status}`);
   const { instance } = await WebAssembly.instantiate(await response.arrayBuffer(), { env: canvasCalls });
   exports = instance.exports;

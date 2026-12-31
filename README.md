@@ -35,4 +35,4 @@ blood test
 ```
 
 - `game/` is the rules: the level map (`level.blood`), and movement, skills and gadgets (`game.blood`). It never draws, so `blood test` can play the whole level.
-- `web/` draws the game and exports it to the page. `web/page/` is the page itself.
+- `web/` draws the game and exports it to the page. `web/page/` is the page itself, with the drawn cats in `web/page/cats/`. `web/moves.blood` lists each strip's frame size, feet position and speed.
