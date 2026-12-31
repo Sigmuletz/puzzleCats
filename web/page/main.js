@@ -11,12 +11,17 @@ const KEYS = {
 };
 const SKILLS = ['Pull', 'Stretch', 'Swipe'];
 
-// The drawn cats, cats/<name>.png. moves.blood says how each one is cut into frames.
-const PICTURES = [
-  'miuki_idle', 'miuki_walk', 'miuki_push', 'miuki_fright',
-  'missy_idle', 'missy_walk', 'missy_reach', 'missy_bridge', 'missy_charm', 'missy_fright',
-  'cranti_idle', 'cranti_walk', 'cranti_jump', 'cranti_climb', 'cranti_swipe', 'cranti_fright',
-];
+// Every picture the Blood code asks for by name. moves.blood and room.blood say how each is cut up.
+const PICTURES = {
+  cats: `miuki_idle miuki_walk miuki_push miuki_fright
+    missy_idle missy_walk missy_reach missy_bridge missy_charm missy_fright
+    cranti_idle cranti_walk cranti_jump cranti_climb cranti_swipe cranti_fright`,
+  world: `back_armchair back_clock back_lamp back_painting back_plant back_shelf back_window
+    wall ground_fill ground_top ground_bottom ground_left ground_right water_top water_fill hole
+    post post_end rope rope_end box trap_set trap_flat plate_up plate_down hatch gate_blue gate_purple
+    lever_off lever_on switch_red switch_green bowl_empty bowl_full cushion
+    dog_walk dog_bark dog_charm dog_eat rat_walk rat_flee`,
+};
 const pictures = {};
 
 const canvas = $('view'), ctx = canvas.getContext('2d');
@@ -52,6 +57,11 @@ const canvasCalls = {
     if (dir < 0) ctx.scale(-1, 1);
     ctx.drawImage(pictures[text(ptr, len)], sx, sy, sw, sh, 0, 0, w, h);
     ctx.restore();
+  },
+  cv_tile(ptr, len, sx, sy, sw, sh, x, y, w, h) {
+    const scale = canvas.width / VIEW_W, snap = n => Math.round(n * scale) / scale;
+    const left = snap(x), top = snap(y);
+    ctx.drawImage(pictures[text(ptr, len)], sx, sy, sw, sh, left, top, snap(x + w) - left, snap(y + h) - top);
   },
   cv_hint(ptr, len) {
     const line = text(ptr, len);
@@ -171,12 +181,13 @@ addEventListener('resize', () => { if (exports && !playing) draw(); });
 
 async function loadPicture(name) {
   const image = new Image();
-  image.src = `cats/${name}.png`;
+  image.src = `${name}.png`;
   await image.decode();
   pictures[name] = image;
 }
 async function load() {
-  const [response] = await Promise.all([fetch('puzzlecats.wasm'), ...PICTURES.map(loadPicture)]);
+  const names = Object.entries(PICTURES).flatMap(([folder, list]) => list.split(/\s+/).map(n => `${folder}/${n}`));
+  const [response] = await Promise.all([fetch('puzzlecats.wasm'), ...names.map(loadPicture)]);
   if (!response.ok) throw new Error(`puzzlecats.wasm: ${response.status}`);
   const { instance } = await WebAssembly.instantiate(await response.arrayBuffer(), { env: canvasCalls });
   exports = instance.exports;

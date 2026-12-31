@@ -1,0 +1,153 @@
+namespace puzzlecats.web
+
+// The room itself: the back wall with its furniture, the brickwork, the water and the post.
+// Everything here is in world pixels, and a picture holds DETAIL picture pixels for each one.
+
+const T: f64 = 16.0
+
+/// The colour behind the water's surface.
+const DEEP: u32 = 0x3e5c6cff
+/// Where the furniture stands on the back wall, a little behind the floor's edge.
+const BACK_FLOOR: f64 = 205.0
+/// The back wall moves slower than the room, so it looks further away.
+const BACK_SPEED: f64 = 0.6
+
+/// Furniture on the back wall. `x, y` is its top left corner before the camera moves.
+struct Furniture { name: str, x: f64, y: f64, w: f64, h: f64 }
+
+const FURNITURE: [Furniture; 16] = [
+    Furniture { name: "world/back_window", x: 10.0, y: 46.0, w: 594.0, h: 600.0 },
+    Furniture { name: "world/back_plant", x: 118.0, y: 139.0, w: 191.0, h: 396.0 },
+    Furniture { name: "world/back_armchair", x: 186.0, y: 141.0, w: 467.0, h: 384.0 },
+    Furniture { name: "world/back_painting", x: 202.0, y: 66.0, w: 277.0, h: 228.0 },
+    Furniture { name: "world/back_lamp", x: 272.0, y: 97.0, w: 197.0, h: 648.0 },
+    Furniture { name: "world/back_shelf", x: 330.0, y: 101.0, w: 324.0, h: 624.0 },
+    Furniture { name: "world/back_window", x: 408.0, y: 46.0, w: 594.0, h: 600.0 },
+    Furniture { name: "world/back_clock", x: 528.0, y: 83.0, w: 233.0, h: 732.0 },
+    Furniture { name: "world/back_painting", x: 590.0, y: 60.0, w: 277.0, h: 228.0 },
+    Furniture { name: "world/back_armchair", x: 574.0, y: 141.0, w: 467.0, h: 384.0 },
+    Furniture { name: "world/back_plant", x: 660.0, y: 139.0, w: 191.0, h: 396.0 },
+    Furniture { name: "world/back_window", x: 706.0, y: 46.0, w: 594.0, h: 600.0 },
+    Furniture { name: "world/back_shelf", x: 830.0, y: 101.0, w: 324.0, h: 624.0 },
+    Furniture { name: "world/back_painting", x: 905.0, y: 66.0, w: 277.0, h: 228.0 },
+    Furniture { name: "world/back_lamp", x: 965.0, y: 97.0, w: 197.0, h: 648.0 },
+    Furniture { name: "world/back_window", x: 1010.0, y: 46.0, w: 594.0, h: 600.0 },
+]
+
+/// Draw the part `sx, sy, w, h` of a picture with its corner at `x, y`. Neighbours that share an
+/// edge meet without a gap.
+fn tile(name: str, sx: f64, sy: f64, w: f64, h: f64, x: f64, y: f64) needs { Canvas } {
+    Canvas.tile(name, sx * DETAIL, sy * DETAIL, w * DETAIL, h * DETAIL, x, y, w, h)
+}
+
+/// Fill `from` to `to` with a picture that repeats every `every` pixels across the level.
+fn tile_run(name: str, every: i64, sy: f64, h: f64, from: i64, to: i64, y: f64, cam: f64) needs { Canvas } {
+    let x = from
+    while x < to {
+        let start = x % every
+        let w = std.num.min(every - start, to - x)
+        tile(name, f(start), sy, f(w), h, f(x) - cam, y)
+        x += w
+    }
+}
+
+/// Whether a tile is brickwork. Everything outside the map counts, so its outer edge has no rim.
+fn brick(tx: i64, ty: i64) -> bool {
+    ty < 0 || ty >= puzzlecats.ROWS.to_i64() || puzzlecats.tile(tx, ty) == '#'
+}
+
+/// Which part of the brickwork a row of tiles is being checked for.
+@derive(Copy, Eq)
+enum Layer {
+    Fill
+    Bottom
+    Top
+}
+
+fn in_layer(tx: i64, ty: i64, layer: Layer) -> bool {
+    if !brick(tx, ty) { return false }
+    match layer {
+        .Fill => true
+        .Bottom => !brick(tx, ty + 1)
+        // The bottom of the box's hole has no floorboards.
+        .Top => !brick(tx, ty - 1) && puzzlecats.tile(tx, ty - 1) != 'B'
+    }
+}
+
+/// Draw one layer of the brickwork, a whole run of tiles at a time.
+fn draw_bricks(first: i64, last: i64, layer: Layer, cam: f64) needs { Canvas } {
+    for ty in 0..puzzlecats.ROWS.to_i64() {
+        let y = ty * puzzlecats.TILE
+        let tx = first
+        while tx < last {
+            if !in_layer(tx, ty, layer) {
+                tx += 1
+                continue
+            }
+            let start = tx
+            while tx < last && in_layer(tx, ty, layer) { tx += 1 }
+            let from = start * puzzlecats.TILE
+            let to = tx * puzzlecats.TILE
+            match layer {
+                .Fill => tile_run("world/ground_fill", 128, f(y % 64), T, from, to, f(y), cam)
+                .Bottom => tile_run("world/ground_bottom", 128, 0.0, 3.0, from, to, f(y) + 13.0, cam)
+                .Top => tile_run("world/ground_top", 128, 0.0, 7.0, from, to, f(y), cam)
+            }
+        }
+    }
+}
+
+fn draw_back(cam: f64) needs { Canvas } {
+    let shift = cam * BACK_SPEED
+    for i in 0..24i64 {
+        let x = f(i * 64) - shift
+        if x > -64.0 && x < f(puzzlecats.VIEW_W) { tile("world/wall", 0.0, 0.0, 64.0, 208.0, x, 0.0) }
+    }
+    for p in FURNITURE {
+        let x = p.x - shift
+        let w = p.w / DETAIL
+        if x > -w && x < f(puzzlecats.VIEW_W) {
+            Canvas.picture(p.name, 0.0, 0.0, p.w, p.h, x, p.y, w, p.h / DETAIL, 1.0)
+        }
+    }
+}
+
+fn draw_room(g: puzzlecats.Game, cam: f64) needs { Canvas } {
+    Canvas.rect(0.0, 0.0, f(puzzlecats.VIEW_W), f(puzzlecats.VIEW_H), DEEP)
+    draw_back(cam)
+    let first = g.cam / puzzlecats.TILE
+    let last = std.num.min(first + 31, puzzlecats.map_width())
+    let ripple = g.frame / 10 % 6
+    for tx in first..last {
+        let px = tx * puzzlecats.TILE
+        let x = f(px) - cam
+        for ty in 0..puzzlecats.ROWS.to_i64() {
+            let py = ty * puzzlecats.TILE
+            let y = f(py)
+            match puzzlecats.tile(tx, ty) {
+                '~' => if puzzlecats.tile(tx, ty - 1) == '~' { tile("world/water_fill", f(px % 64), f(py % 32), T, T, x, y) }
+                    else { tile("world/water_top", f(ripple * 64 + px % 64), 0.0, T, T, x, y) }
+                'c' => tile("world/post", 0.0, f(py % 32), T, T, x, y)
+                'B' => tile("world/hole", 0.0, 0.0, T, T, x, y)
+                _ => {}
+            }
+        }
+    }
+    draw_bricks(first, last, .Fill, cam)
+    for tx in first..last {
+        for ty in 0..puzzlecats.ROWS.to_i64() {
+            if brick(tx, ty) {
+                let x = f(tx) * T - cam
+                let y = ty * puzzlecats.TILE
+                if !brick(tx - 1, ty) { tile("world/ground_left", 0.0, f(y % 64), 3.0, T, x, f(y)) }
+                if !brick(tx + 1, ty) { tile("world/ground_right", 0.0, f(y % 64), 3.0, T, x + 13.0, f(y)) }
+            }
+        }
+    }
+    draw_bricks(first, last, .Bottom, cam)
+    draw_bricks(first, last, .Top, cam)
+    let post = puzzlecats.find_all('c')
+    let x = f(post[0].x) - 2.0 - cam
+    tile("world/post_end", 0.0, 0.0, 20.0, 6.0, x, f(post[0].y))
+    tile("world/post_end", 0.0, 0.0, 20.0, 6.0, x, f(post[post.len() - 1].y) + 10.0)
+}

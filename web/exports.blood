@@ -8,9 +8,12 @@ pub extern service Canvas {
     fn tri(x0: f64, y0: f64, x1: f64, y1: f64, x2: f64, y2: f64, color: u32) = "cv_tri"
     /// A round-ended line from `x0, y0` to `x1, y1` that bends towards `bx, by`.
     fn curve(x0: f64, y0: f64, bx: f64, by: f64, x1: f64, y1: f64, width: f64, color: u32) = "cv_curve"
-    /// The part `sx, sy, sw, sh` of `page/cats/<name>.png`, drawn into the box `x, y, w, h`, and
+    /// The part `sx, sy, sw, sh` of `page/<name>.png`, drawn into the box `x, y, w, h`, and
     /// mirrored if `dir` is negative.
     fn picture(name: [u8], sx: f64, sy: f64, sw: f64, sh: f64, x: f64, y: f64, w: f64, h: f64, dir: f64) = "cv_picture"
+    /// The same without mirroring, for pieces that sit side by side: edges land on whole screen
+    /// pixels, so no line shows between them.
+    fn tile(name: [u8], sx: f64, sy: f64, sw: f64, sh: f64, x: f64, y: f64, w: f64, h: f64) = "cv_tile"
     /// The line of help under the picture.
     fn hint(text: [u8]) = "cv_hint"
 }

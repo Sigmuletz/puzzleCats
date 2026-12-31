@@ -3,8 +3,8 @@ namespace puzzlecats.web
 /// Picture pixels per world pixel.
 pub const DETAIL: f64 = 6.0
 
-/// One move of one cat: `page/cats/<name>.png`, a row of equal frames that all face right.
-/// `foot_x, foot_y` is the middle of the cat's feet, in picture pixels from a frame's top left.
+/// One move of one animal, or one object: `page/<name>.png`, a row of equal frames that all face
+/// right. `foot_x, foot_y` is the spot that stands on the floor, in picture pixels from a frame's top left.
 pub struct Strip {
     pub name: str
     pub frames: i64
@@ -16,29 +16,46 @@ pub struct Strip {
     pub rate: i64
 }
 
-pub const CRANTI_CLIMB: Strip = Strip { name: "cranti_climb", frames: 1, w: 83.0, h: 176.0, foot_x: 39.9, foot_y: 147.9, rate: 1 }
-pub const CRANTI_FRIGHT: Strip = Strip { name: "cranti_fright", frames: 1, w: 176.0, h: 162.0, foot_x: 93.6, foot_y: 156.5, rate: 1 }
-pub const CRANTI_IDLE: Strip = Strip { name: "cranti_idle", frames: 6, w: 164.0, h: 147.0, foot_x: 87.0, foot_y: 143.8, rate: 5 }
-pub const CRANTI_JUMP: Strip = Strip { name: "cranti_jump", frames: 1, w: 193.0, h: 155.0, foot_x: 95.7, foot_y: 151.8, rate: 1 }
-pub const CRANTI_SWIPE: Strip = Strip { name: "cranti_swipe", frames: 1, w: 189.0, h: 151.0, foot_x: 71.5, foot_y: 144.6, rate: 1 }
-pub const CRANTI_WALK: Strip = Strip { name: "cranti_walk", frames: 8, w: 164.0, h: 148.0, foot_x: 87.0, foot_y: 144.8, rate: 12 }
-pub const MISSY_BRIDGE: Strip = Strip { name: "missy_bridge", frames: 1, w: 347.0, h: 122.0, foot_x: 177.5, foot_y: 117.6, rate: 1 }
-pub const MISSY_CHARM: Strip = Strip { name: "missy_charm", frames: 1, w: 139.0, h: 209.0, foot_x: 88.3, foot_y: 192.4, rate: 1 }
-pub const MISSY_FRIGHT: Strip = Strip { name: "missy_fright", frames: 1, w: 207.0, h: 177.0, foot_x: 117.9, foot_y: 171.8, rate: 1 }
-pub const MISSY_IDLE: Strip = Strip { name: "missy_idle", frames: 6, w: 168.0, h: 182.0, foot_x: 94.5, foot_y: 179.9, rate: 5 }
-pub const MISSY_REACH: Strip = Strip { name: "missy_reach", frames: 1, w: 143.0, h: 316.0, foot_x: 94.4, foot_y: 308.6, rate: 1 }
-pub const MISSY_WALK: Strip = Strip { name: "missy_walk", frames: 8, w: 168.0, h: 183.0, foot_x: 94.5, foot_y: 180.9, rate: 12 }
-pub const MIUKI_FRIGHT: Strip = Strip { name: "miuki_fright", frames: 1, w: 217.0, h: 208.0, foot_x: 110.5, foot_y: 208.7, rate: 1 }
-pub const MIUKI_IDLE: Strip = Strip { name: "miuki_idle", frames: 6, w: 222.0, h: 151.0, foot_x: 109.4, foot_y: 148.2, rate: 5 }
-pub const MIUKI_PUSH: Strip = Strip { name: "miuki_push", frames: 8, w: 202.0, h: 152.0, foot_x: 121.5, foot_y: 148.9, rate: 8 }
-pub const MIUKI_WALK: Strip = Strip { name: "miuki_walk", frames: 8, w: 222.0, h: 152.0, foot_x: 109.4, foot_y: 149.4, rate: 12 }
+pub const CRANTI_CLIMB: Strip = Strip { name: "cats/cranti_climb", frames: 1, w: 83.0, h: 176.0, foot_x: 39.9, foot_y: 147.9, rate: 1 }
+pub const CRANTI_FRIGHT: Strip = Strip { name: "cats/cranti_fright", frames: 1, w: 176.0, h: 162.0, foot_x: 93.6, foot_y: 156.5, rate: 1 }
+pub const CRANTI_IDLE: Strip = Strip { name: "cats/cranti_idle", frames: 6, w: 164.0, h: 147.0, foot_x: 87.0, foot_y: 143.8, rate: 5 }
+pub const CRANTI_JUMP: Strip = Strip { name: "cats/cranti_jump", frames: 1, w: 193.0, h: 155.0, foot_x: 95.7, foot_y: 151.8, rate: 1 }
+pub const CRANTI_SWIPE: Strip = Strip { name: "cats/cranti_swipe", frames: 1, w: 189.0, h: 151.0, foot_x: 71.5, foot_y: 144.6, rate: 1 }
+pub const CRANTI_WALK: Strip = Strip { name: "cats/cranti_walk", frames: 8, w: 164.0, h: 148.0, foot_x: 87.0, foot_y: 144.8, rate: 12 }
+pub const MISSY_BRIDGE: Strip = Strip { name: "cats/missy_bridge", frames: 1, w: 347.0, h: 122.0, foot_x: 177.5, foot_y: 117.6, rate: 1 }
+pub const MISSY_CHARM: Strip = Strip { name: "cats/missy_charm", frames: 1, w: 139.0, h: 209.0, foot_x: 88.3, foot_y: 192.4, rate: 1 }
+pub const MISSY_FRIGHT: Strip = Strip { name: "cats/missy_fright", frames: 1, w: 207.0, h: 177.0, foot_x: 117.9, foot_y: 171.8, rate: 1 }
+pub const MISSY_IDLE: Strip = Strip { name: "cats/missy_idle", frames: 6, w: 168.0, h: 182.0, foot_x: 94.5, foot_y: 179.9, rate: 5 }
+pub const MISSY_REACH: Strip = Strip { name: "cats/missy_reach", frames: 1, w: 143.0, h: 316.0, foot_x: 94.4, foot_y: 308.6, rate: 1 }
+pub const MISSY_WALK: Strip = Strip { name: "cats/missy_walk", frames: 8, w: 168.0, h: 183.0, foot_x: 94.5, foot_y: 180.9, rate: 12 }
+pub const MIUKI_FRIGHT: Strip = Strip { name: "cats/miuki_fright", frames: 1, w: 217.0, h: 208.0, foot_x: 110.5, foot_y: 208.7, rate: 1 }
+pub const MIUKI_IDLE: Strip = Strip { name: "cats/miuki_idle", frames: 6, w: 222.0, h: 151.0, foot_x: 109.4, foot_y: 148.2, rate: 5 }
+pub const MIUKI_PUSH: Strip = Strip { name: "cats/miuki_push", frames: 8, w: 202.0, h: 152.0, foot_x: 121.5, foot_y: 148.9, rate: 8 }
+pub const MIUKI_WALK: Strip = Strip { name: "cats/miuki_walk", frames: 8, w: 222.0, h: 152.0, foot_x: 109.4, foot_y: 149.4, rate: 12 }
+
+pub const DOG_WALK: Strip = Strip { name: "world/dog_walk", frames: 8, w: 306.0, h: 272.0, foot_x: 147.4, foot_y: 265.0, rate: 10 }
+pub const DOG_CHARM: Strip = Strip { name: "world/dog_charm", frames: 8, w: 315.0, h: 259.0, foot_x: 139.0, foot_y: 253.2, rate: 8 }
+pub const RAT_WALK: Strip = Strip { name: "world/rat_walk", frames: 8, w: 193.0, h: 75.0, foot_x: 105.0, foot_y: 72.9, rate: 14 }
+pub const DOG_BARK: Strip = Strip { name: "world/dog_bark", frames: 1, w: 329.0, h: 252.0, foot_x: 154.4, foot_y: 248.7, rate: 1 }
+pub const DOG_EAT: Strip = Strip { name: "world/dog_eat", frames: 1, w: 308.0, h: 167.0, foot_x: 127.8, foot_y: 164.6, rate: 1 }
+pub const RAT_FLEE: Strip = Strip { name: "world/rat_flee", frames: 1, w: 162.0, h: 66.0, foot_x: 77.3, foot_y: 63.5, rate: 1 }
+pub const BOX: Strip = Strip { name: "world/box", frames: 1, w: 96.0, h: 96.0, foot_x: 48.0, foot_y: 96.0, rate: 1 }
+pub const TRAP_SET: Strip = Strip { name: "world/trap_set", frames: 1, w: 102.0, h: 73.0, foot_x: 51.0, foot_y: 73.0, rate: 1 }
+pub const TRAP_FLAT: Strip = Strip { name: "world/trap_flat", frames: 1, w: 102.0, h: 23.0, foot_x: 51.0, foot_y: 23.0, rate: 1 }
+pub const LEVER_OFF: Strip = Strip { name: "world/lever_off", frames: 1, w: 145.0, h: 150.0, foot_x: 87.0, foot_y: 150.0, rate: 1 }
+pub const LEVER_ON: Strip = Strip { name: "world/lever_on", frames: 1, w: 145.0, h: 150.0, foot_x: 58.0, foot_y: 150.0, rate: 1 }
+pub const BOWL_EMPTY: Strip = Strip { name: "world/bowl_empty", frames: 1, w: 120.0, h: 50.0, foot_x: 60.0, foot_y: 50.0, rate: 1 }
+pub const BOWL_FULL: Strip = Strip { name: "world/bowl_full", frames: 1, w: 120.0, h: 69.0, foot_x: 60.0, foot_y: 69.0, rate: 1 }
+pub const SWITCH_RED: Strip = Strip { name: "world/switch_red", frames: 1, w: 120.0, h: 125.0, foot_x: 60.0, foot_y: 62.5, rate: 1 }
+pub const SWITCH_GREEN: Strip = Strip { name: "world/switch_green", frames: 1, w: 120.0, h: 125.0, foot_x: 60.0, foot_y: 62.5, rate: 1 }
+pub const CUSHION: Strip = Strip { name: "world/cushion", frames: 1, w: 624.0, h: 94.0, foot_x: 312.0, foot_y: 94.0, rate: 1 }
 
 /// Draw part of a strip with its corner at `x, y`, where `sx, sy, sw, sh` is the part.
 fn draw_part(s: Strip, sx: f64, sy: f64, sw: f64, sh: f64, x: f64, y: f64, w: f64, h: f64, d: f64) needs { Canvas } {
     Canvas.picture(s.name, sx, sy, sw, sh, x, y, w, h, d)
 }
 
-/// Draw a strip with the cat's feet at `x, y`, facing `d` (1 right, -1 left). `clock` counts
+/// Draw a strip standing at `x, y`, facing `d` (1 right, -1 left). `clock` counts
 /// game frames and picks the picture.
 pub fn draw_strip(s: Strip, clock: i64, x: f64, y: f64, d: f64) needs { Canvas } {
     let i = clock * s.rate / 60 % s.frames

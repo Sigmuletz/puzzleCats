@@ -1,20 +1,8 @@
 namespace puzzlecats.web
 
-const PAPER: u32 = 0x7fb3a8ff
-const PAPER_STRIPE: u32 = 0x89bcb1ff
-const SKIRTING: u32 = 0xeaf0e4ff
-const WOOD: u32 = 0xa8603cff
-const WOOD_TOP: u32 = 0xd98f54ff
-const WOOD_DARK: u32 = 0x7f4329ff
 const INK: u32 = 0x2b2028ff
 const PINK: u32 = 0xf08a9bff
-const RED: u32 = 0xe2483dff
-const GREEN: u32 = 0x4ccb6eff
-const METAL: u32 = 0xc3ccd2ff
-const METAL_DARK: u32 = 0x6f7b85ff
 const WHITE: u32 = 0xffffffff
-
-const T: f64 = 16.0
 
 fn f(n: i64) -> f64 { n.to_f64() }
 
@@ -42,158 +30,53 @@ pub fn draw(g: puzzlecats.Game) needs { Canvas } {
     Canvas.hint(hint(g))
 }
 
-// ---- The house ----
+// ---- Things in the house ----
 
-fn draw_room(g: puzzlecats.Game, cam: f64) needs { Canvas } {
-    Canvas.rect(0.0, 0.0, 480.0, 272.0, PAPER)
-    for i in 0..86i64 {
-        let x = f(i * 32) - cam * 0.6
-        if x > -16.0 && x < 480.0 { Canvas.rect(x, 0.0, 14.0, 208.0, PAPER_STRIPE) }
-    }
-    // Windows and pictures sit on the back wall, so they move with it.
-    for i in 0..6i64 {
-        let x = f(i * 230 + 120) - cam * 0.6
-        if x > -90.0 && x < 500.0 {
-            if i % 2 == 0 { draw_window(x) } else { draw_picture(x) }
-        }
-    }
-    Canvas.rect(0.0, 190.0, 480.0, 18.0, SKIRTING)
-    Canvas.rect(0.0, 190.0, 480.0, 1.5, 0xc9d6c8ff)
-
-    let first = g.cam / puzzlecats.TILE
-    for tx in first..first + 31 {
-        for ty in 0..puzzlecats.ROWS.to_i64() {
-            let x = f(tx) * T - cam
-            let y = f(ty) * T
-            match puzzlecats.tile(tx, ty) {
-                '#' => draw_wood(tx, ty, x, y)
-                'c' => {
-                    Canvas.rect(x, y, T, T, 0xcdb084ff)
-                    for i in 0..4i64 { Canvas.rect(x, y + f(i) * 4.0 + 1.0, T, 1.2, 0xa98a5eff) }
-                }
-                '~' => {
-                    let lift = wave(g.frame + tx * 17, 120) * 1.2
-                    let top = if puzzlecats.tile(tx, ty - 1) == '~' { 0.0 } else { 8.0 + lift }
-                    if top > 0.0 { Canvas.rect(x, y, T + 0.5, T, 0x3d6f86ff) }
-                    Canvas.rect(x, y + top, T + 0.5, T - top + 0.5, 0x4aa3d6ff)
-                    if top > 0.0 { Canvas.rect(x, y + top, T + 0.5, 2.0, 0xc4ecffff) }
-                }
-                'B' => {
-                    Canvas.rect(x, y, T, T, WOOD_DARK)
-                    if !g.hole_filled { Canvas.rect(x + 1.0, y + 12.0, 14.0, 3.0, RED) }
-                }
-                _ => {}
-            }
-        }
-    }
-}
-
-fn draw_wood(tx: i64, ty: i64, x: f64, y: f64) needs { Canvas } {
-    Canvas.rect(x, y, T + 0.5, T + 0.5, WOOD)
-    if (tx + ty * 3) % 5 == 0 { Canvas.rect(x, y, 1.0, T, WOOD_DARK) }
-    Canvas.rect(x, y + 15.0, T + 0.5, 1.0, WOOD_DARK)
-    if ty > 0 && puzzlecats.tile(tx, ty - 1) != '#' {
-        Canvas.rect(x, y, T + 0.5, 4.0, WOOD_TOP)
-        Canvas.rect(x, y + 4.0, T + 0.5, 1.0, WOOD_DARK)
-    }
-}
-
-fn draw_window(x: f64) needs { Canvas } {
-    Canvas.rect(x - 4.0, 52.0, 78.0, 88.0, SKIRTING)
-    Canvas.rect(x, 56.0, 70.0, 80.0, 0xffd9a0ff)
-    Canvas.oval(x + 46.0, 96.0, 13.0, 13.0, 0.0, 0xfff3c9ff)
-    Canvas.rect(x, 116.0, 70.0, 20.0, 0xe59a6bff)
-    Canvas.rect(x + 33.0, 56.0, 4.0, 80.0, SKIRTING)
-    Canvas.rect(x, 92.0, 70.0, 4.0, SKIRTING)
-    Canvas.rect(x - 8.0, 138.0, 86.0, 5.0, SKIRTING)
-}
-
-/// A framed fish. The cats approve.
-fn draw_picture(x: f64) needs { Canvas } {
-    Canvas.rect(x, 74.0, 56.0, 42.0, 0x8a5a34ff)
-    Canvas.rect(x + 4.0, 78.0, 48.0, 34.0, 0xf6e7c8ff)
-    Canvas.oval(x + 25.0, 95.0, 13.0, 7.0, 0.0, 0xe57f4fff)
-    Canvas.tri(x + 36.0, 95.0, x + 46.0, 88.0, x + 46.0, 102.0, 0xe57f4fff)
-    Canvas.oval(x + 18.0, 93.0, 1.6, 1.6, 0.0, INK)
-}
-
-/// A sliding door: `open` runs from 0 (shut) to 16 (gone up into the wall).
-fn draw_door(mark: u8, open: i64, color: u32, cam: f64) needs { Canvas } {
-    let tiles = puzzlecats.find_all(mark)
-    let top = f(tiles[0].y)
-    let bottom = f(tiles[tiles.len() - 1].y) + T
-    let height = (bottom - top) * f(16 - open) / 16.0
-    if mark == 'H' {
-        // The hatch is flat, so it slides sideways.
-        let w = 32.0 * f(16 - open) / 16.0
-        Canvas.rect(f(tiles[0].x) - cam, top + 4.0, w, 8.0, color)
-        Canvas.rect(f(tiles[0].x) - cam, top + 4.0, w, 2.0, 0xffffff66)
-        return
-    }
-    let x = f(tiles[0].x) - cam
-    Canvas.rect(x + 3.0, top, 10.0, height, color)
-    Canvas.rect(x + 3.0, top, 3.0, height, 0xffffff55)
+/// A door that slides up into the wall: `open` runs from 0 (shut) to 16 (out of sight).
+fn draw_gate(mark: u8, name: str, open: i64, cam: f64) needs { Canvas } {
+    let top = puzzlecats.find(mark)
+    let left = 48.0 * f(16 - open) / 16.0
+    if left > 0.0 { tile(name, 0.0, 48.0 - left, 11.0, left, f(top.x) + 2.5 - cam, f(top.y)) }
 }
 
 fn draw_gadgets(g: puzzlecats.Game, cam: f64) needs { Canvas } {
     let trap = puzzlecats.find('T')
-    let tx = f(trap.x) - cam
     let floor = f(trap.y) + T
-    Canvas.rect(tx, floor - 2.5, T, 2.5, 0xe4c07aff)
-    if g.trap_flat {
-        Canvas.rect(tx + 1.0, floor - 3.5, 14.0, 1.4, METAL_DARK)
-    } else {
-        Canvas.curve(tx + 2.0, floor - 2.0, tx + 1.0, floor - 13.0, tx + 9.0, floor - 11.0, 1.6, METAL_DARK)
-        Canvas.tri(tx + 9.0, floor - 2.5, tx + 15.0, floor - 2.5, tx + 13.0, floor - 7.0, 0xffd23fff)
-    }
+    let tx = f(trap.x) + 8.0 - cam
+    if g.trap_flat { draw_strip(TRAP_FLAT, 0, tx, floor + 0.5, 1.0) } else { draw_strip(TRAP_SET, 0, tx, floor + 0.5, 1.0) }
 
-    let plates = puzzlecats.find_all('P')
-    let px = f(plates[0].x) - cam
-    let sink = if g.plate_down { 1.5 } else { 4.0 }
-    Canvas.rect(px + 1.0, floor - sink, 30.0, sink, if g.plate_down { GREEN } else { RED })
-    draw_door('H', g.hatch, RED, cam)
-    draw_door('G', g.gate, 0x5a6fd0ff, cam)
-    draw_door('D', g.last_gate, 0x9a5fc0ff, cam)
+    let plate = f(puzzlecats.find('P').x) - cam
+    tile(if g.plate_down { "world/plate_down" } else { "world/plate_up" }, 0.0, 0.0, 32.0, 6.0, plate, floor - 5.2)
 
-    // The box, and the rope it hung on.
+    // The hatch lies flat, so it slides sideways.
+    let hatch = puzzlecats.find('H')
+    let shut = 32.0 * f(16 - g.hatch) / 16.0
+    if shut > 0.0 { tile("world/hatch", 32.0 - shut, 0.0, shut, 10.0, f(hatch.x) - cam, f(hatch.y) + 3.0) }
+    draw_gate('G', "world/gate_blue", g.gate, cam)
+    draw_gate('D', "world/gate_purple", g.last_gate, cam)
+
+    // The rope runs from the ceiling to the box, or to where Cranti cut it.
     let from = puzzlecats.find('O')
-    let rope = f(from.x) + 8.0 - cam
-    let bx = f(g.crate.x) - cam
-    let by = f(g.crate.y)
-    if g.crate.hanging {
-        Canvas.curve(rope, 16.0, rope, 40.0, rope, by, 2.0, 0xf3dfb0ff)
-    } else {
-        Canvas.curve(rope, 16.0, rope + 1.0, 24.0, rope + wave(g.frame, 90) * 2.0, 34.0, 2.0, 0xf3dfb0ff)
+    let rope = f(from.x) - cam
+    let y: i64 = 16
+    while y < if g.crate.hanging { from.y } else { 32 } {
+        tile("world/rope", 0.0, 0.0, 4.0, T, rope + 6.0, f(y))
+        y += 16
     }
-    Canvas.rect(bx, by, T, T, 0xd9a566ff)
-    Canvas.rect(bx, by, T, 1.5, 0xf0c78cff)
-    Canvas.rect(bx + 6.5, by, 3.0, T, 0xf0dcaaff)
-    Canvas.rect(bx, by + 14.5, T, 1.5, 0xa87643ff)
+    if !g.crate.hanging { tile("world/rope_end", 0.0, 0.0, 8.0, 8.0, rope + 4.0, 31.0) }
+    draw_strip(BOX, 0, f(g.crate.x) + 8.0 - cam, f(g.crate.y) + T, 1.0)
 
-    let lever = puzzlecats.find('L')
-    let lx = f(lever.x) + 8.0 - cam
-    let lean = if g.lever_on { 9.0 } else { -9.0 }
-    Canvas.curve(lx, floor - 3.0, lx, floor - 10.0, lx + lean, floor - 20.0, 3.0, METAL_DARK)
-    Canvas.oval(lx + lean, floor - 21.0, 4.0, 4.0, 0.0, if g.lever_on { GREEN } else { RED })
-    Canvas.rect(lx - 7.0, floor - 5.0, 14.0, 5.0, METAL)
-
-    let bowl = f(puzzlecats.find('F').x) + 8.0 - cam
-    if g.lever_on { Canvas.oval(bowl, floor - 7.0, 7.0, 4.0, 0.0, 0x9a5a35ff) }
-    Canvas.tri(bowl - 12.0, floor, bowl + 12.0, floor, bowl, floor - 16.0, 0x00000000)
-    Canvas.rect(bowl - 9.0, floor - 6.0, 18.0, 6.0, 0x4d8fe0ff)
-    Canvas.rect(bowl - 9.0, floor - 6.0, 18.0, 1.5, 0x9cc8ffff)
+    let lever = f(puzzlecats.find('L').x) + 8.0 - cam
+    if g.lever_on { draw_strip(LEVER_ON, 0, lever, floor, 1.0) } else { draw_strip(LEVER_OFF, 0, lever, floor, 1.0) }
 
     let paw = puzzlecats.find('S')
     let sx = f(paw.x) + 8.0 - cam
     let sy = f(paw.y) + 8.0
-    Canvas.oval(sx, sy, 9.0, 9.0, 0.0, SKIRTING)
-    draw_paw(sx, sy, if g.switch_on { GREEN } else { RED })
+    if g.switch_on { draw_strip(SWITCH_GREEN, 0, sx, sy, 1.0) } else { draw_strip(SWITCH_RED, 0, sx, sy, 1.0) }
 
-    let goal = puzzlecats.find_all('E')
-    let ex = f(goal[0].x) - cam
-    Canvas.oval(ex + 48.0, floor - 1.0, 54.0, 9.0, 0.0, 0xc33f5cff)
-    Canvas.oval(ex + 48.0, floor - 4.0, 44.0, 5.0, 0.0, 0xf2a0b0ff)
-    draw_paw(ex + 48.0, floor - 52.0, WHITE)
+    let goal = f(puzzlecats.find('E').x) + 48.0 - cam
+    draw_strip(CUSHION, 0, goal, floor + 3.0, 1.0)
+    draw_paw(goal, floor - 52.0, WHITE)
 }
 
 fn draw_paw(x: f64, y: f64, color: u32) needs { Canvas } {
@@ -223,53 +106,36 @@ fn draw_hearts(x: f64, y: f64, frame: i64, n: i64) needs { Canvas } {
 fn draw_rat(g: puzzlecats.Game, cam: f64) needs { Canvas } {
     let r = g.rat
     if r.fleeing >= 60 { return }
-    let d = f(r.dir)
     let x = f(r.x) + 8.0 - cam
-    let y = f(r.y) - if r.fleeing > 0 { f(r.fleeing % 8) } else { 0.0 }
-    Canvas.curve(x - d * 6.0, y - 2.0, x - d * 12.0, y - 1.0, x - d * 14.0, y - 6.0, 1.4, 0xe59aa4ff)
-    Canvas.oval(x, y - 4.0, 7.0, 4.0, 0.0, 0x6d6675ff)
-    Canvas.oval(x + d * 6.0, y - 4.0, 3.6, 2.8, 0.0, 0x6d6675ff)
-    Canvas.oval(x + d * 3.5, y - 7.5, 2.0, 2.0, 0.0, 0xe59aa4ff)
-    Canvas.oval(x + d * 7.0, y - 5.0, 0.9, 0.9, 0.0, 0xffe27aff)
+    if r.fleeing > 0 { draw_strip(RAT_FLEE, 0, x, f(r.y - r.fleeing % 8), f(r.dir)) }
+    else { draw_strip(RAT_WALK, g.frame, x, f(r.y), f(r.dir)) }
 }
 
+/// The dog, and the bowl in front of its nose.
 fn draw_dog(g: puzzlecats.Game, cam: f64) needs { Canvas } {
     let dog = g.dog
-    let coat: u32 = 0xb98252ff
-    let dark: u32 = 0x6f4529ff
     let d = f(dog.dir)
     let x = f(dog.x) - cam
     let y = f(dog.y)
-    let eating = dog.mood == .Eating && dog.x == puzzlecats.find('F').x - 20
-    let hop = if dog.bark > 20 { 3.0 } else { 0.0 }
-    let step = if dog.mood == .Charmed || eating { 0.0 } else { wave(g.frame, 24) * 3.0 }
-    let wag = wave(g.frame, if dog.mood == .Guarding { 60 } else { 14 }) * 5.0
-    Canvas.curve(x - d * 15.0, y - 20.0, x - d * 22.0, y - 24.0, x - d * 23.0 + wag, y - 32.0, 4.0, coat)
-    for i in 0..2i64 {
-        let lx = x + d * (f(i) * 20.0 - 11.0)
-        Canvas.curve(lx, y - 12.0, lx, y - 6.0, lx + step, y - 1.5, 4.5, dark)
-        Canvas.curve(lx + d * 4.0, y - 12.0, lx + d * 4.0, y - 6.0, lx + d * 4.0 - step, y - 1.5, 4.5, coat)
-    }
-    Canvas.oval(x, y - 17.0 - hop, 18.0, 9.0, 0.0, coat)
-    Canvas.oval(x - d * 5.0, y - 21.0 - hop, 8.0, 4.0, 0.0, dark)
-    let hx = x + d * 18.0
-    let hy = if eating { y - 13.0 + wave(g.frame, 30) } else { y - 29.0 - hop }
-    Canvas.oval(hx, hy, 9.0, 8.0, 0.0, coat)
-    Canvas.oval(hx + d * 8.0, hy + 2.5, 6.0, 4.2, 0.0, 0xe2b98cff)
-    Canvas.oval(hx + d * 13.0, hy + 0.5, 2.0, 1.7, 0.0, INK)
-    Canvas.oval(hx - d * 5.0, hy + 2.0, 3.4, 7.5, d * 0.2, dark)
+    let bowl = puzzlecats.find('F')
     if dog.mood == .Charmed {
-        draw_heart(hx + d * 3.0, hy - 3.0, 2.2)
-        draw_hearts(hx, hy - 10.0, g.frame, 3)
-    } else {
-        Canvas.oval(hx + d * 3.0, hy - 2.0, 1.6, if eating { 0.6 } else { 1.8 }, 0.0, INK)
-    }
-    if dog.bark > 0 {
+        draw_strip(DOG_CHARM, g.frame, x, y, d)
+        draw_hearts(x + d * 14.0, y - 46.0, g.frame, 3)
+    } else if dog.mood == .Eating && dog.x == bowl.x - 20 {
+        draw_strip(DOG_EAT, 0, x, y, d)
+    } else if dog.bark > 0 {
+        let hop = if dog.bark > 20 { 3.0 } else { 0.0 }
+        draw_strip(DOG_BARK, 0, x, y - hop, d)
         for i in 0..3i64 {
             let a = f(i - 1) * 7.0
-            Canvas.curve(hx + d * 18.0, hy + a * 0.6, hx + d * 21.0, hy + a * 0.8, hx + d * 25.0, hy + a, 2.0, WHITE)
+            let hy = y - 31.0 - hop
+            Canvas.curve(x + d * 33.0, hy + a * 0.6, x + d * 36.0, hy + a * 0.8, x + d * 40.0, hy + a, 2.0, WHITE)
         }
+    } else {
+        draw_strip(DOG_WALK, g.frame, x, y, d)
     }
+    let bx = f(bowl.x) + 8.0 - cam
+    if g.lever_on { draw_strip(BOWL_FULL, 0, bx, y + 0.5, 1.0) } else { draw_strip(BOWL_EMPTY, 0, bx, y + 0.5, 1.0) }
 }
 
 /// How high Missy's back is above the floor when she is a bridge.
