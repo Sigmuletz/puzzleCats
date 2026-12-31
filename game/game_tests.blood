@@ -420,12 +420,12 @@ test "a cat is stuck against a wall, but not while pushing a box" {
 test "a walk goes through its pictures once per stride, both ways" {
     for d in [1i64, -1] {
         let changes: i64 = 0
-        for i in 0..440i64 {
-            let now = step_frame(8, 44.0, 1000 + i * d, d.to_f64())
-            let next = step_frame(8, 44.0, 1000 + (i + 1) * d, d.to_f64())
-            assert next == now || next == (now + 1) % 8
+        for i in 0..340i64 {
+            let now = step_frame(12, 34.0, 1000 + i * d, d.to_f64())
+            let next = step_frame(12, 34.0, 1000 + (i + 1) * d, d.to_f64())
+            assert next == now || next == (now + 1) % 12
             if next != now { changes += 1 }
         }
-        assert changes == 80
+        assert changes == 120
     }
 }

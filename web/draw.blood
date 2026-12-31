@@ -170,7 +170,7 @@ fn draw_rat(g: puzzlecats.Game, r: puzzlecats.Rat, cam: f64) needs { Canvas } {
     if r.fleeing >= 60 { return }
     let x = f(r.x) + 8.0 - cam
     if r.fleeing > 0 { draw_strip(RAT_FLEE, 0, x, f(r.y - r.fleeing % 8), f(r.dir)) }
-    else { draw_strip(RAT_WALK, g.frame, x, f(r.y), f(r.dir)) }
+    else { draw_walk(RAT_WALK, r.x, x, f(r.y), f(r.dir)) }
 }
 
 /// The dog, and the bowl in front of its nose.
