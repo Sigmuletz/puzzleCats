@@ -265,14 +265,16 @@ fn draw_cat(g: puzzlecats.Game, who: u64, cam: f64) needs { Canvas } {
         }
         .Normal => {}
     }
-    let walking = c.vx != 0
+    // Against a wall a cat stands still, even with the key held.
+    let walking = c.vx != 0 && !c.stuck
+    let at = c.cx()
     match who {
-        0 => if c.pushing { draw_strip(MIUKI_PUSH, clock, x, y, d) }
-            else if walking { draw_strip(MIUKI_WALK, clock, x, y, d) }
+        0 => if c.pushing { draw_walk(MIUKI_PUSH, at, x, y, d) }
+            else if walking { draw_walk(MIUKI_WALK, at, x, y, d) }
             else { draw_strip(MIUKI_IDLE, clock, x, y, d) }
-        1 => if walking { draw_strip(MISSY_WALK, clock, x, y, d) } else { draw_strip(MISSY_IDLE, clock, x, y, d) }
+        1 => if walking { draw_walk(MISSY_WALK, at, x, y, d) } else { draw_strip(MISSY_IDLE, clock, x, y, d) }
         _ => if !c.grounded { draw_strip(CRANTI_JUMP, clock, x, y, d) }
-            else if walking { draw_strip(CRANTI_WALK, clock, x, y, d) }
+            else if walking { draw_walk(CRANTI_WALK, at, x, y, d) }
             else { draw_strip(CRANTI_IDLE, clock, x, y, d) }
     }
 }

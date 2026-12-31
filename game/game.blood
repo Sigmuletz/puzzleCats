@@ -79,6 +79,8 @@ pub struct Cat {
     /// Frames left in which a jump still counts as leaving the ground.
     pub coyote: i64 = 0
     pub pushing: bool = false
+    /// Walking into something that won't move.
+    pub stuck: bool = false
     pub mode: Mode = .Normal
     pub timer: i64 = 0
     /// Where a scare sends this cat: the top left tile corner of the last safe place it stood on.
@@ -293,9 +295,15 @@ fn move_x(mut g: Game, who: u64) {
     let d: i64 = if n < 0 { -1 } else { 1 }
     for _ in 0..abs(n) {
         let c = g.cats[who]
-        if hits_tiles(g, c.x + d, c.y, c.w, c.h) { return }
+        if hits_tiles(g, c.x + d, c.y, c.w, c.h) {
+            g.cats[who].stuck = true
+            return
+        }
         if crate_at(g, c.x + d, c.y, c.w, c.h) is .Some(i) {
-            if who != MIUKI || !c.grounded || !push_crate(mut g, i, d) { return }
+            if who != MIUKI || !c.grounded || !push_crate(mut g, i, d) {
+                g.cats[who].stuck = !g.cats[who].pushing
+                return
+            }
         }
         g.cats[who].x += d
     }
@@ -503,6 +511,7 @@ fn step_cat(mut g: Game, who: u64, held: u32, hit: u32) {
     let c = g.cats[who]
     let want: i64 = (if held & KEY_RIGHT != 0 { 1 } else { 0 }) - (if held & KEY_LEFT != 0 { 1 } else { 0 })
     g.cats[who].pushing = false
+    g.cats[who].stuck = false
     if c.timer > 0 { g.cats[who].timer -= 1 }
 
     match c.mode {
@@ -836,4 +845,13 @@ pub fn Game.step(mut g: Game, keys: u32) {
         g.won = true
         g.sfx |= SFX_WIN
     }
+}
+
+/// Which of a walk's pictures to show for a walker at `at`, facing `d` (1 right, -1 left), when one
+/// round of the pictures covers `stride` pixels. It only depends on the place, so a paw on the
+/// floor stays on its spot however fast the walker goes.
+pub fn step_frame(frames: i64, stride: f64, at: i64, d: f64) -> i64 {
+    // Counted from far outside the level, so that it grows in both directions.
+    let walked = if d > 0.0 { 100_000 + at } else { 100_000 - at }
+    (walked.to_f64() * frames.to_f64() / stride).to_i64() % frames
 }
