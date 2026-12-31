@@ -541,6 +541,7 @@ fn hint(g: puzzlecats.Game) -> str {
     }
     if col < 43 && !g.hole_filled {
         if g.crate.hanging {
+            if col > 35 { return "Cats don't fit this plate. It needs the box hanging from the rope, and Cranti can cut it down." }
             return match g.active {
                 0 => "The red floor plate needs a heavy cat. Leave Miuki on it."
                 1 => "This part is for Miuki and Cranti."
