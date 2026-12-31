@@ -21,6 +21,8 @@ const REACH_UP: i64 = 96
 const SWIPE_RANGE: i64 = 24
 const CHARM_RANGE: i64 = 200
 const DOG_SENSE: i64 = 56
+/// Half as wide as a dog's feet are apart.
+const DOG_HALF: i64 = 12
 const SWIPE_FRAMES: i64 = 16
 const REACH_FRAMES: i64 = 44
 const SPOOK_FRAMES: i64 = 50
@@ -79,19 +81,38 @@ pub struct Cat {
     pub pushing: bool = false
     pub mode: Mode = .Normal
     pub timer: i64 = 0
+    /// Where a scare sends this cat: the top left tile corner of the last safe place it stood on.
+    pub home: Spot = Spot { x: 0, y: 0 }
 }
 
 pub fn Cat.cx(c: Cat) -> i64 { c.x + c.w / 2 }
 pub fn Cat.feet(c: Cat) -> i64 { c.y + c.h }
 
 @derive(Copy)
-pub struct Crate { pub x: i64, pub y: i64, pub vy: i64, pub ry: i64, pub hanging: bool }
+pub struct Crate {
+    pub x: i64
+    pub y: i64
+    pub vy: i64 = 0
+    pub ry: i64 = 0
+    pub hanging: bool
+    /// Where it started, and whether it hung from a rope there.
+    pub home: Spot
+    pub roped: bool
+}
+
+/// A trap, plate, hole, lever or paw switch, one per tile. `kind` is its map character.
+@derive(Copy)
+pub struct Gadget { pub kind: u8, pub x: i64, pub y: i64, pub on: bool }
+
+/// Every door with the same map character moves as one: `open` runs from 0 (shut) to 16.
+@derive(Copy)
+pub struct Door { pub kind: u8, pub open: i64 }
 
 @derive(Copy)
 pub struct Bridge { pub on: bool, pub x0: i64, pub x1: i64, pub y: i64 }
 
 @derive(Copy)
-pub struct Rat { pub x: i64, pub y: i64, pub dir: i64, pub fleeing: i64 }
+pub struct Rat { pub x: i64, pub y: i64, pub dir: i64, pub fleeing: i64, pub home: i64 }
 
 @derive(Copy, Eq, Show)
 pub enum DogMood {
@@ -101,24 +122,18 @@ pub enum DogMood {
 }
 
 @derive(Copy)
-pub struct Dog { pub x: i64, pub y: i64, pub dir: i64, pub mood: DogMood, pub dazed: i64, pub bark: i64 }
+pub struct Dog { pub x: i64, pub y: i64, pub dir: i64, pub mood: DogMood, pub dazed: i64, pub bark: i64, pub home: i64 }
 
 pub struct Game {
+    pub level: u64
     pub cats: [Cat; 3]
     pub active: u64
-    pub crate: Crate
+    pub crates: Vec<Crate>
     pub bridge: Bridge
-    pub rat: Rat
-    pub dog: Dog
-    pub trap_flat: bool
-    pub plate_down: bool
-    pub hole_filled: bool
-    pub lever_on: bool
-    pub switch_on: bool
-    /// How far each door is open, 0 to 16: hatch, box gate, last gate.
-    pub hatch: i64
-    pub gate: i64
-    pub last_gate: i64
+    pub rats: Vec<Rat>
+    pub dogs: Vec<Dog>
+    pub gadgets: Vec<Gadget>
+    pub doors: Vec<Door>
     pub cam: i64
     pub frame: i64
     pub keys: u32
@@ -126,34 +141,41 @@ pub struct Game {
     pub won: bool
 }
 
-fn start_cat(mark: u8, w: i64, h: i64) -> Cat {
-    let s = find(mark)
-    Cat { x: s.x, y: s.y + TILE - h, w, h }
+fn start_cat(level: u64, mark: u8, w: i64, h: i64) -> Cat {
+    let s = find(level, mark)
+    Cat { x: s.x, y: s.y + TILE - h, w, h, home: s }
 }
 
-fn hanging_crate() -> Crate {
-    let s = find('O')
-    Crate { x: s.x, y: s.y, vy: 0, ry: 0, hanging: true }
-}
-
-pub fn Game.start() -> Game {
-    let rat = find('R')
-    let dog = find('K')
+pub fn Game.start(level: u64) -> Game {
+    let crates: Vec<Crate> = []
+    for s in find_all(level, 'O') { crates.push(Crate { x: s.x, y: s.y, hanging: true, home: s, roped: true }) }
+    for s in find_all(level, 'o') { crates.push(Crate { x: s.x, y: s.y, hanging: false, home: s, roped: false }) }
+    let rats: Vec<Rat> = []
+    for s in find_all(level, 'R') { rats.push(Rat { x: s.x, y: s.y + TILE, dir: 1, fleeing: 0, home: s.x }) }
+    let dogs: Vec<Dog> = []
+    for s in find_all(level, 'K') {
+        dogs.push(Dog { x: s.x, y: s.y + TILE, dir: -1, mood: .Guarding, dazed: 0, bark: 0, home: s.x })
+    }
+    let gadgets: Vec<Gadget> = []
+    let kinds: Vec<u8> = ['T', 'P', 'Q', 'W', 'B', 'L', 'S', 's']
+    for kind in kinds {
+        for s in find_all(level, kind) { gadgets.push(Gadget { kind, x: s.x, y: s.y, on: false }) }
+    }
+    let doors: Vec<Door> = []
+    let shut: Vec<u8> = ['H', 'G', 'g', 'D', 'd']
+    for kind in shut {
+        if find_all(level, kind).len() > 0 { doors.push(Door { kind, open: 0 }) }
+    }
     Game {
-        cats: [start_cat('1', 22, 16), start_cat('2', 18, 18), start_cat('3', 14, 13)]
+        level
+        cats: [start_cat(level, '1', 22, 16), start_cat(level, '2', 18, 18), start_cat(level, '3', 14, 13)]
         active: MIUKI
-        crate: hanging_crate()
+        crates
         bridge: Bridge { on: false, x0: 0, x1: 0, y: 0 }
-        rat: Rat { x: rat.x, y: rat.y + TILE, dir: 1, fleeing: 0 }
-        dog: Dog { x: dog.x, y: dog.y + TILE, dir: -1, mood: .Guarding, dazed: 0, bark: 0 }
-        trap_flat: false
-        plate_down: false
-        hole_filled: false
-        lever_on: false
-        switch_on: false
-        hatch: 0
-        gate: 0
-        last_gate: 0
+        rats
+        dogs
+        gadgets
+        doors
         cam: 0
         frame: 0
         keys: 0
@@ -162,17 +184,36 @@ pub fn Game.start() -> Game {
     }
 }
 
+/// Whether every gadget of this kind is on. Plates are the exception: one tile of a plate is enough.
+pub fn is_on(g: Game, kind: u8) -> bool {
+    let all = true
+    let any = false
+    for t in g.gadgets {
+        if t.kind == kind { if t.on { any = true } else { all = false } }
+    }
+    any && (all || is_plate(kind))
+}
+
+pub fn is_plate(kind: u8) -> bool { kind == 'P' || kind == 'Q' || kind == 'W' }
+
+/// How far a door is open, 0 to 16.
+pub fn opened(g: Game, kind: u8) -> i64 {
+    for d in g.doors {
+        if d.kind == kind { return d.open }
+    }
+    0
+}
+
 fn abs(n: i64) -> i64 { if n < 0 { -n } else { n } }
 
 /// Whether two ranges, each a start and a length, share a pixel.
 fn overlaps(a: i64, alen: i64, b: i64, blen: i64) -> bool { a < b + blen && b < a + alen }
 
 fn solid_tile(g: Game, tx: i64, ty: i64) -> bool {
-    match tile(tx, ty) {
+    let t = tile(g.level, tx, ty)
+    match t {
         '#' | 'c' => true
-        'H' => g.hatch < 16
-        'G' => g.gate < 16
-        'D' => g.last_gate < 16
+        'H' | 'G' | 'g' | 'D' | 'd' => opened(g, t) < 16
         _ => false
     }
 }
@@ -191,12 +232,16 @@ fn hits_tiles(g: Game, x: i64, y: i64, w: i64, h: i64) -> bool {
     false
 }
 
-fn hits_crate(g: Game, x: i64, y: i64, w: i64, h: i64) -> bool {
-    overlaps(x, w, g.crate.x, TILE) && overlaps(y, h, g.crate.y, TILE)
+/// The box that a rectangle touches, if any.
+fn crate_at(g: Game, x: i64, y: i64, w: i64, h: i64) -> Option<u64> {
+    for i in 0..g.crates.len() {
+        if overlaps(x, w, g.crates[i].x, TILE) && overlaps(y, h, g.crates[i].y, TILE) { return .Some(i) }
+    }
+    .None
 }
 
 fn blocked(g: Game, x: i64, y: i64, w: i64, h: i64) -> bool {
-    hits_tiles(g, x, y, w, h) || hits_crate(g, x, y, w, h)
+    hits_tiles(g, x, y, w, h) || crate_at(g, x, y, w, h).is_some()
 }
 
 fn on_bridge(g: Game, who: u64) -> bool {
@@ -219,20 +264,27 @@ fn cat_in(g: Game, x: i64, y: i64, w: i64, h: i64) -> bool {
 
 // ---- Moving ----
 
-/// Miuki leans on the box. It moves one pixel every other frame, and never into another cat.
-fn push_crate(mut g: Game, d: i64) -> bool {
-    let b = g.crate
-    if b.hanging || !crate_supported(g) { return false }
-    if hits_tiles(g, b.x + d, b.y, TILE, TILE) { return false }
+/// Miuki leans on a box. It moves one pixel every other frame, and never into another cat.
+fn push_crate(mut g: Game, i: u64, d: i64) -> bool {
+    let b = g.crates[i]
+    if b.hanging || !crate_supported(g, i) { return false }
     let ahead = if d > 0 { b.x + TILE } else { b.x - 1 }
-    if cat_in(g, ahead, b.y, 1, TILE) { return false }
+    if blocked(g, ahead, b.y, 1, TILE) || cat_in(g, ahead, b.y, 1, TILE) { return false }
     g.cats[MIUKI].pushing = true
     if g.frame % 2 != 0 { return false }
-    g.crate.x += d
+    g.crates[i].x += d
     true
 }
 
-fn crate_supported(g: Game) -> bool { hits_tiles(g, g.crate.x, g.crate.y + 1, TILE, TILE) }
+/// Whether a box is lying across Missy's back.
+pub fn crate_on_bridge(g: Game, i: u64) -> bool {
+    let b = g.crates[i]
+    g.bridge.on && b.y + TILE == g.bridge.y && overlaps(b.x, TILE, g.bridge.x0, g.bridge.x1 - g.bridge.x0)
+}
+
+fn crate_supported(g: Game, i: u64) -> bool {
+    hits_tiles(g, g.crates[i].x, g.crates[i].y + 1, TILE, TILE) || crate_on_bridge(g, i)
+}
 
 fn move_x(mut g: Game, who: u64) {
     let sum = g.cats[who].rx + g.cats[who].vx
@@ -242,8 +294,8 @@ fn move_x(mut g: Game, who: u64) {
     for _ in 0..abs(n) {
         let c = g.cats[who]
         if hits_tiles(g, c.x + d, c.y, c.w, c.h) { return }
-        if hits_crate(g, c.x + d, c.y, c.w, c.h) {
-            if who != MIUKI || !c.grounded || !push_crate(mut g, d) { return }
+        if crate_at(g, c.x + d, c.y, c.w, c.h) is .Some(i) {
+            if who != MIUKI || !c.grounded || !push_crate(mut g, i, d) { return }
         }
         g.cats[who].x += d
     }
@@ -287,7 +339,7 @@ fn set_mode(mut g: Game, who: u64, mode: Mode, timer: i64) {
 
 /// Scare a cat back to the last safe place it passed. Nobody gets hurt.
 fn spook(mut g: Game, who: u64) {
-    if g.cats[who].mode == .Spooked { return }
+    if g.cats[who].mode == .Spooked || g.cats[who].mode == .Bridge { return }
     set_mode(mut g, who, .Spooked, SPOOK_FRAMES)
     g.cats[who].vx = 0
     g.sfx |= SFX_SPOOK
@@ -295,17 +347,26 @@ fn spook(mut g: Game, who: u64) {
 
 fn come_back(mut g: Game, who: u64) {
     let c = g.cats[who]
-    let to = find('C')
-    for s in find_all('C') {
-        if s.x <= c.x { to = s }
+    let y = c.home.y + TILE - c.h
+    // If a box is in the way by now, come back on top of it.
+    if crate_at(g, c.home.x, y, c.w, c.h) is .Some(i) { y = g.crates[i].y - c.h }
+    g.cats[who] = Cat { x: c.home.x, y, w: c.w, h: c.h, home: c.home }
+}
+
+/// Remember the safe place a cat is standing on.
+fn step_home(mut g: Game, who: u64) {
+    let c = g.cats[who]
+    if c.mode == .Spooked || !c.grounded { return }
+    let ty = (c.feet() - 1) / TILE
+    for tx in c.x / TILE..=(c.x + c.w - 1) / TILE {
+        if tile(g.level, tx, ty) == 'C' { g.cats[who].home = Spot { x: tx * TILE, y: ty * TILE } }
     }
-    g.cats[who] = Cat { x: to.x, y: to.y + TILE - c.h, w: c.w, h: c.h }
 }
 
 /// Whether there is a scratching post right beside Cranti's back feet, on the side she faces.
-fn post_beside(c: Cat, y: i64) -> bool {
+fn post_beside(level: u64, c: Cat, y: i64) -> bool {
     let x = if c.dir > 0 { c.x + c.w } else { c.x - 1 }
-    x >= 0 && y >= 0 && tile(x / TILE, y / TILE) == 'c'
+    x >= 0 && y >= 0 && tile(level, x / TILE, y / TILE) == 'c'
 }
 
 fn swipe(mut g: Game) {
@@ -313,23 +374,48 @@ fn swipe(mut g: Game) {
     set_mode(mut g, CRANTI, .Swipe, SWIPE_FRAMES)
     g.sfx |= SFX_SWIPE
     let x = if c.dir > 0 { c.x + c.w } else { c.x - SWIPE_RANGE }
-    let r = g.rat
-    if r.fleeing == 0 && overlaps(x, SWIPE_RANGE, r.x, TILE) && overlaps(c.y, c.h, r.y - 8, 8) {
-        g.rat.fleeing = 1
-        g.rat.dir = c.dir
+    for i in 0..g.rats.len() {
+        let r = g.rats[i]
+        if r.fleeing == 0 && overlaps(x, SWIPE_RANGE, r.x, TILE) && overlaps(c.y, c.h, r.y - 8, 8) {
+            g.rats[i].fleeing = 1
+            g.rats[i].dir = c.dir
+        }
     }
-    let b = g.crate
-    // The rope hangs from the ceiling down to the middle of the box.
-    if b.hanging && overlaps(x, SWIPE_RANGE, b.x, TILE) && c.y < b.y {
-        g.crate.hanging = false
+    for i in 0..g.crates.len() {
+        let b = g.crates[i]
+        // The rope hangs from the ceiling down to the middle of the box.
+        if !b.roped || !overlaps(x, SWIPE_RANGE, b.home.x, TILE) || c.y >= b.home.y { continue }
+        if b.hanging { g.crates[i].hanging = false }
+        // Another swipe at the cut rope fetches a box that was pushed the wrong way.
+        else if b.x != b.home.x && !in_hole(g, b) {
+            g.crates[i] = go_home(b)
+            g.sfx |= SFX_CLICK
+        }
     }
 }
 
-pub fn switch_in_reach(g: Game) -> bool {
+fn go_home(b: Crate) -> Crate { Crate { x: b.home.x, y: b.home.y, hanging: b.roped, home: b.home, roped: b.roped } }
+
+fn in_hole(g: Game, b: Crate) -> bool { tile(g.level, b.x / TILE, b.y / TILE) == 'B' }
+
+/// The paw switch Missy can touch from where she stands, pressed or not.
+pub fn switch_near(g: Game) -> Option<u64> {
     let c = g.cats[MISSY]
-    let s = find('S')
-    !g.switch_on && c.grounded && abs(c.cx() - s.x - TILE / 2) <= 16
-        && s.y < c.feet() && c.feet() - s.y <= REACH_UP
+    if !c.grounded { return .None }
+    for i in 0..g.gadgets.len() {
+        let s = g.gadgets[i]
+        if s.kind != 'S' && s.kind != 's' { continue }
+        if abs(c.cx() - s.x - TILE / 2) <= 16 && s.y < c.feet() && c.feet() - s.y <= REACH_UP { return .Some(i) }
+    }
+    .None
+}
+
+/// The same, but only if it still needs pressing.
+pub fn switch_in_reach(g: Game) -> Option<u64> {
+    if switch_near(g) is .Some(i) {
+        if !g.gadgets[i].on { return .Some(i) }
+    }
+    .None
 }
 
 /// The gap Missy would bridge from where she stands, if there is one she can span.
@@ -356,7 +442,12 @@ pub fn gap_ahead(g: Game) -> Option<Bridge> {
     .Some(Bridge { on: true, x0: left * TILE, x1: (left + n) * TILE, y: row * TILE })
 }
 
-fn bridge_busy(g: Game) -> bool { on_bridge(g, MIUKI) || on_bridge(g, CRANTI) }
+fn bridge_busy(g: Game) -> bool {
+    for i in 0..g.crates.len() {
+        if crate_on_bridge(g, i) { return true }
+    }
+    on_bridge(g, MIUKI) || on_bridge(g, CRANTI)
+}
 
 /// Missy lets go and pulls herself up on one side of the gap.
 fn end_bridge(mut g: Game, d: i64) {
@@ -373,7 +464,7 @@ fn end_bridge(mut g: Game, d: i64) {
 
 fn stretch(mut g: Game) {
     g.sfx |= SFX_STRETCH
-    if !switch_in_reach(g) {
+    if switch_in_reach(g).is_none() {
         if gap_ahead(g) is .Some(b) {
             g.bridge = b
             g.cats[MISSY].vx = 0
@@ -384,16 +475,15 @@ fn stretch(mut g: Game) {
     set_mode(mut g, MISSY, .Reach, REACH_FRAMES)
 }
 
-fn near_lever(g: Game) -> bool {
-    let c = g.cats[MIUKI]
-    let l = find('L')
-    c.grounded && abs(c.cx() - l.x - TILE / 2) <= 22 && abs(c.feet() - l.y - TILE) < TILE
-}
-
+/// Pull the lever beside Miuki, if there is one.
 fn heave(mut g: Game) {
-    if near_lever(g) && !g.lever_on {
-        g.lever_on = true
-        g.sfx |= SFX_THUD
+    let c = g.cats[MIUKI]
+    for i in 0..g.gadgets.len() {
+        let l = g.gadgets[i]
+        if l.kind == 'L' && !l.on && c.grounded && abs(c.cx() - l.x - TILE / 2) <= 22 && abs(c.feet() - l.y - TILE) < TILE {
+            g.gadgets[i].on = true
+            g.sfx |= SFX_THUD
+        }
     }
 }
 
@@ -433,9 +523,11 @@ fn step_cat(mut g: Game, who: u64, held: u32, hit: u32) {
             return
         }
         .Reach => {
-            if c.timer == REACH_FRAMES / 2 && switch_in_reach(g) {
-                g.switch_on = true
-                g.sfx |= SFX_SWITCH
+            if c.timer == REACH_FRAMES / 2 {
+                if switch_in_reach(g) is .Some(i) {
+                    g.gadgets[i].on = true
+                    g.sfx |= SFX_SWITCH
+                }
             }
             if g.cats[who].timer == 0 { set_mode(mut g, who, .Normal, 0) }
             fall(mut g, who)
@@ -476,7 +568,7 @@ fn step_cat(mut g: Game, who: u64, held: u32, hit: u32) {
             if hit & KEY_SKILL != 0 && c.mode == .Normal { swipe(mut g) }
             let now = g.cats[who]
             let grab = want != 0 && !now.grounded || held & KEY_UP != 0
-            if grab && now.vy > -JUMP / 2 && post_beside(now, now.y) && post_beside(now, now.feet() - 1) {
+            if grab && now.vy > -JUMP / 2 && post_beside(g.level, now, now.y) && post_beside(g.level, now, now.feet() - 1) {
                 g.cats[who].vx = 0
                 g.cats[who].vy = 0
                 set_mode(mut g, who, .Climb, 0)
@@ -504,7 +596,7 @@ fn climb(mut g: Game, held: u32, hit: u32) {
     move_y(mut g, CRANTI)
     g.cats[CRANTI].vy = 0
     let now = g.cats[CRANTI]
-    if !post_beside(now, now.feet() - 1) {
+    if !post_beside(g.level, now, now.feet() - 1) {
         // Past the end of the post: over the top if there's room, otherwise let go.
         if up && !blocked(g, now.x + now.dir * 6, now.y, now.w, now.h) { g.cats[CRANTI].x += now.dir * 6 }
         set_mode(mut g, CRANTI, .Normal, 0)
@@ -515,132 +607,176 @@ fn climb(mut g: Game, held: u32, hit: u32) {
 
 // ---- The rest of the house ----
 
-fn step_crate(mut g: Game) {
-    if g.crate.hanging { return }
-    if crate_supported(g) {
-        g.crate.vy = 0
-        g.crate.ry = 0
+fn step_crates(mut g: Game) {
+    for i in 0..g.crates.len() { step_crate(mut g, i) }
+}
+
+fn step_crate(mut g: Game, i: u64) {
+    if g.crates[i].hanging { return }
+    if crate_supported(g, i) {
+        g.crates[i].vy = 0
+        g.crates[i].ry = 0
         return
     }
-    g.crate.vy = std.num.min(g.crate.vy + GRAVITY, MAX_FALL)
-    let sum = g.crate.ry + g.crate.vy
+    g.crates[i].vy = std.num.min(g.crates[i].vy + GRAVITY, MAX_FALL)
+    let sum = g.crates[i].ry + g.crates[i].vy
     let n = sum / 256
-    g.crate.ry = sum - n * 256
+    g.crates[i].ry = sum - n * 256
     for _ in 0..n {
-        if crate_supported(g) {
+        if crate_supported(g, i) {
             g.sfx |= SFX_THUD
             break
         }
-        g.crate.y += 1
+        g.crates[i].y += 1
+        let b = g.crates[i]
         // Anyone underneath hops on top.
-        for i: u64 in 0..3 {
-            let c = g.cats[i]
-            if c.mode != .Bridge && hits_crate(g, c.x, c.y, c.w, c.h) { g.cats[i].y = g.crate.y - c.h }
+        for who: u64 in 0..3 {
+            let c = g.cats[who]
+            if c.mode != .Bridge && overlaps(c.x, c.w, b.x, TILE) && overlaps(c.y, c.h, b.y, TILE) {
+                g.cats[who].y = b.y - c.h
+            }
         }
     }
-    // A box lost in the water turns up on its rope again.
-    if g.crate.y > VIEW_H { g.crate = hanging_crate() }
+    // A box lost in the water turns up where it started.
+    if g.crates[i].y > VIEW_H { g.crates[i] = go_home(g.crates[i]) }
+}
+
+/// Whether something heavy is on a plate: Miuki, a box or a dog.
+fn pressed(g: Game, p: Gadget) -> bool {
+    let m = g.cats[MIUKI]
+    if m.mode != .Spooked && m.feet() == p.y + TILE && overlaps(m.x, m.w, p.x, TILE) { return true }
+    for b in g.crates {
+        if !b.hanging && b.y == p.y && overlaps(b.x, TILE, p.x, TILE) { return true }
+    }
+    for d in g.dogs {
+        if d.y == p.y + TILE && overlaps(d.x - DOG_HALF, DOG_HALF * 2, p.x, TILE) { return true }
+    }
+    false
 }
 
 fn step_plates(mut g: Game) {
-    let down = false
-    for p in find_all('P') {
-        let m = g.cats[MIUKI]
-        let miuki = m.mode != .Spooked && m.feet() == p.y + TILE && overlaps(m.x, m.w, p.x, TILE)
-        let box = !g.crate.hanging && g.crate.y == p.y && overlaps(g.crate.x, TILE, p.x, TILE)
-        if miuki || box { down = true }
-    }
-    if down != g.plate_down { g.sfx |= SFX_CLICK }
-    g.plate_down = down
-
-    let hole = find('B')
-    let filled = !g.crate.hanging && g.crate.x == hole.x && g.crate.y == hole.y
-    if filled && !g.hole_filled { g.sfx |= SFX_SWITCH }
-    g.hole_filled = filled
-
-    g.hatch = slide_door(g, 'H', g.hatch, g.plate_down)
-    g.gate = slide_door(g, 'G', g.gate, g.hole_filled)
-    g.last_gate = slide_door(g, 'D', g.last_gate, g.switch_on)
-}
-
-/// Doors never close on a cat.
-fn slide_door(g: Game, mark: u8, open: i64, want: bool) -> i64 {
-    if want { return std.num.min(open + 1, 16) }
-    for t in find_all(mark) {
-        if cat_in(g, t.x, t.y, TILE, TILE) { return open }
-    }
-    std.num.max(open - 1, 0)
-}
-
-fn step_trap(mut g: Game) {
-    if g.trap_flat { return }
-    let t = find('T')
-    for i: u64 in 0..3 {
-        let c = g.cats[i]
-        if c.mode != .Spooked && overlaps(c.x, c.w, t.x + 2, TILE - 4) && c.feet() > t.y + TILE - 5 {
-            if i == MIUKI {
-                g.trap_flat = true
-                g.sfx |= SFX_THUD
-                return
+    for i in 0..g.gadgets.len() {
+        let t = g.gadgets[i]
+        if is_plate(t.kind) {
+            let was = is_on(g, t.kind)
+            g.gadgets[i].on = pressed(g, t)
+            if is_on(g, t.kind) != was { g.sfx |= SFX_CLICK }
+        } else if t.kind == 'B' {
+            let filled = false
+            for b in g.crates {
+                if !b.hanging && b.x == t.x && b.y == t.y { filled = true }
             }
-            spook(mut g, i)
+            if filled && !t.on { g.sfx |= SFX_SWITCH }
+            g.gadgets[i].on = filled
         }
     }
 }
 
-fn step_rat(mut g: Game) {
-    let r = g.rat
+fn step_doors(mut g: Game) {
+    let all = wires(g.level)
+    for i in 0..g.doors.len() {
+        let d = g.doors[i]
+        let want = false
+        for w in all {
+            if w.opens != d.kind { continue }
+            let met = true
+            for k in 0..w.needs.len() {
+                if !is_on(g, w.needs.byte(k)) { met = false }
+            }
+            if met { want = true }
+        }
+        if want { g.doors[i].open = std.num.min(d.open + 1, 16) }
+        else if d.open > 0 && !in_doorway(g, d.kind) { g.doors[i].open = d.open - 1 }
+    }
+}
+
+/// Doors never close on a cat or a box.
+fn in_doorway(g: Game, kind: u8) -> bool {
+    for t in find_all(g.level, kind) {
+        if cat_in(g, t.x, t.y, TILE, TILE) || crate_at(g, t.x, t.y, TILE, TILE).is_some() { return true }
+    }
+    false
+}
+
+fn step_traps(mut g: Game) {
+    for i in 0..g.gadgets.len() {
+        let t = g.gadgets[i]
+        if t.kind != 'T' || t.on { continue }
+        for who: u64 in 0..3 {
+            let c = g.cats[who]
+            if c.mode != .Spooked && overlaps(c.x, c.w, t.x + 2, TILE - 4)
+                && c.feet() > t.y + TILE - 5 && c.y < t.y + TILE {
+                if who == MIUKI {
+                    g.gadgets[i].on = true
+                    g.sfx |= SFX_THUD
+                    break
+                }
+                spook(mut g, who)
+            }
+        }
+    }
+}
+
+fn step_rat(mut g: Game, i: u64) {
+    let r = g.rats[i]
     if r.fleeing > 0 {
         if r.fleeing < 60 {
-            g.rat.fleeing += 1
-            g.rat.x += r.dir * 3
+            g.rats[i].fleeing += 1
+            g.rats[i].x += r.dir * 3
         }
         return
     }
-    let home = find('R').x
-    if g.frame % 2 == 0 { g.rat.x += r.dir }
-    if g.rat.x <= home - 16 { g.rat.dir = 1 }
-    if g.rat.x >= home + 32 { g.rat.dir = -1 }
-    for i: u64 in 0..3 {
-        let c = g.cats[i]
-        if overlaps(c.x, c.w, r.x + 2, 12) && overlaps(c.y, c.h, r.y - 8, 8) { spook(mut g, i) }
+    if g.frame % 2 == 0 { g.rats[i].x += r.dir }
+    if g.rats[i].x <= r.home - 16 { g.rats[i].dir = 1 }
+    if g.rats[i].x >= r.home + 32 { g.rats[i].dir = -1 }
+    for who: u64 in 0..3 {
+        let c = g.cats[who]
+        if overlaps(c.x, c.w, r.x + 2, 12) && overlaps(c.y, c.h, r.y - 8, 8) { spook(mut g, who) }
     }
 }
 
-fn step_dog(mut g: Game) {
-    if g.dog.bark > 0 { g.dog.bark -= 1 }
-    if g.lever_on {
-        g.dog.mood = .Eating
-        let bowl = find('F').x - 20
-        if g.dog.x != bowl { g.dog.dir = if g.dog.x < bowl { 1 } else { -1 } }
-        else { g.dog.dir = 1 }
+/// Take a dog one pixel along, unless a wall, a shut gate or an edge stops it.
+fn walk_dog(mut g: Game, i: u64) {
+    let d = g.dogs[i]
+    let ahead = (d.x + d.dir * (DOG_HALF + 1)) / TILE
+    if solid_tile(g, ahead, d.y / TILE) && !solid_tile(g, ahead, d.y / TILE - 1) { g.dogs[i].x += d.dir }
+}
+
+fn step_dog(mut g: Game, i: u64) {
+    if g.dogs[i].bark > 0 { g.dogs[i].bark -= 1 }
+    let d = g.dogs[i]
+    if is_on(g, 'L') {
+        g.dogs[i].mood = .Eating
+        let bowl = find(g.level, 'F').x - 20
+        g.dogs[i].dir = if d.x > bowl { -1 } else { 1 }
         for _ in 0..2 {
-            if g.dog.x != bowl { g.dog.x += g.dog.dir }
+            if g.dogs[i].x != bowl { g.dogs[i].x += g.dogs[i].dir }
         }
+        if g.dogs[i].x == bowl { g.dogs[i].dir = 1 }
         return
     }
     let m = g.cats[MISSY]
-    if m.mode == .Charm && abs(m.cx() - g.dog.x) <= CHARM_RANGE && abs(m.feet() - g.dog.y) < 32 {
-        g.dog.dazed = 60
-        g.dog.dir = if m.cx() > g.dog.x { 1 } else { -1 }
-        if abs(m.cx() - g.dog.x) > 48 && g.frame % 2 == 0 { g.dog.x += g.dog.dir }
+    if m.mode == .Charm && abs(m.cx() - d.x) <= CHARM_RANGE && abs(m.feet() - d.y) < 32 {
+        g.dogs[i].dazed = 60
+        g.dogs[i].dir = if m.cx() > d.x { 1 } else { -1 }
+        if abs(m.cx() - d.x) > 48 && g.frame % 2 == 0 { walk_dog(mut g, i) }
     }
-    if g.dog.dazed > 0 {
-        g.dog.dazed -= 1
-        g.dog.mood = .Charmed
+    if g.dogs[i].dazed > 0 {
+        g.dogs[i].dazed -= 1
+        g.dogs[i].mood = .Charmed
         return
     }
-    g.dog.mood = .Guarding
-    let home = find('K').x
-    if g.dog.x <= home - 48 { g.dog.dir = 1 }
-    if g.dog.x >= home + 48 { g.dog.dir = -1 }
-    if g.dog.bark == 0 && g.frame % 2 == 0 { g.dog.x += g.dog.dir }
-    for i: u64 in 0..3 {
-        let c = g.cats[i]
-        if c.mode != .Spooked && abs(c.cx() - g.dog.x) < DOG_SENSE && abs(c.feet() - g.dog.y) < 40 {
-            g.dog.dir = if c.cx() > g.dog.x { 1 } else { -1 }
-            g.dog.bark = 40
-            spook(mut g, i)
+    g.dogs[i].mood = .Guarding
+    if d.x <= d.home - 48 { g.dogs[i].dir = 1 }
+    if d.x >= d.home + 48 { g.dogs[i].dir = -1 }
+    if d.bark == 0 && g.frame % 2 == 0 { walk_dog(mut g, i) }
+    for who: u64 in 0..3 {
+        let c = g.cats[who]
+        let x = g.dogs[i].x
+        if c.mode != .Spooked && abs(c.cx() - x) < DOG_SENSE && abs(c.feet() - d.y) < 40 {
+            g.dogs[i].dir = if c.cx() > x { 1 } else { -1 }
+            g.dogs[i].bark = 40
+            spook(mut g, who)
         }
     }
 }
@@ -653,7 +789,7 @@ fn step_water(mut g: Game) {
 
 pub fn at_exit(g: Game, who: u64) -> bool {
     let c = g.cats[who]
-    c.mode != .Spooked && c.x >= find('E').x - 4
+    c.mode != .Spooked && c.x >= find(g.level, 'E').x - 4
 }
 
 /// The middle of whatever the camera should show.
@@ -663,7 +799,7 @@ fn focus(g: Game) -> i64 {
 }
 
 fn step_camera(mut g: Game) {
-    let most = map_width() * TILE - VIEW_W
+    let most = map_width(g.level) * TILE - VIEW_W
     let to = std.num.clamp(focus(g) - VIEW_W / 2, 0, most)
     let gap = to - g.cam
     g.cam += if abs(gap) < 12 { if gap > 0 { 1 } else if gap < 0 { -1 } else { 0 } } else { gap / 12 }
@@ -676,7 +812,7 @@ pub fn Game.step(mut g: Game, keys: u32) {
     g.frame += 1
     g.sfx = 0
     if hit & KEY_RESTART != 0 {
-        g = Game.start()
+        g = Game.start(g.level)
         g.keys = keys
         return
     }
@@ -687,12 +823,14 @@ pub fn Game.step(mut g: Game, keys: u32) {
     for i: u64 in 0..3 {
         if i == g.active && !g.won { step_cat(mut g, i, keys, hit) } else { step_cat(mut g, i, 0, 0) }
     }
-    step_crate(mut g)
+    step_crates(mut g)
     step_plates(mut g)
-    step_trap(mut g)
-    step_rat(mut g)
-    step_dog(mut g)
+    step_doors(mut g)
+    step_traps(mut g)
+    for i in 0..g.rats.len() { step_rat(mut g, i) }
+    for i in 0..g.dogs.len() { step_dog(mut g, i) }
     step_water(mut g)
+    for i: u64 in 0..3 { step_home(mut g, i) }
     step_camera(mut g)
     if !g.won && at_exit(g, MIUKI) && at_exit(g, MISSY) && at_exit(g, CRANTI) {
         g.won = true

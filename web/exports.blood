@@ -18,9 +18,17 @@ pub extern service Canvas {
     fn hint(text: [u8]) = "cv_hint"
 }
 
-/// Start a game. The page passes the handle to every other call.
+/// Start a game at the first level. The page passes the handle to every other call.
 @export("pc_new")
-pub fn pc_new() -> u64 { std.hot.box_new(puzzlecats.Game.start()) }
+pub fn pc_new() -> u64 { std.hot.box_new(puzzlecats.Game.start(0)) }
+
+/// Go to the start of a level, counted from 0.
+@export("pc_open")
+pub fn pc_open(game: u64, level: u32) {
+    std.hot.with_box_mut<puzzlecats.Game, ()>(game) { mut g =>
+        g = puzzlecats.Game.start(std.num.min(level.to_u64(), puzzlecats.LEVELS - 1))
+    }
+}
 
 /// Run a 60th of a second with the held keys, and return the sounds to play.
 @export("pc_step")
@@ -48,6 +56,7 @@ pub fn pc_status(game: u64) -> u32 {
 pub fn main() {
     provide { Canvas } {
         let game = pc_new()
+        pc_open(game, 0)
         let _ = pc_step(game, 0)
         let _ = pc_status(game)
         pc_draw(game)
