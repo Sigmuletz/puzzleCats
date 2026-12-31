@@ -275,7 +275,10 @@ test "level 3 can be finished, using all three cats" {
     let g = Game.start(2)
     walk(mut g, MISSY, 14)
     press(mut g, MISSY, KEY_CHARM)
-    hold(mut g, 0, 240)
+    hold(mut g, 0, 10)
+    assert dog_follows(g, g.dogs[0])
+    hold(mut g, 0, 230)
+    assert !dog_follows(g, g.dogs[0])
     assert is_on(g, 'P') && opened(g, 'G') == 16
     walk(mut g, CRANTI, 34)
     chase(mut g, 0)
@@ -398,4 +401,34 @@ test "a scared cat goes back to the last safe place on its own floor" {
     hold(mut g, 0, 5)
     go(mut g, KEY_RIGHT, 20)
     assert g.cats[CRANTI].feet() == 5 * TILE && g.cats[CRANTI].x < 14 * TILE
+}
+
+test "a cat is stuck against a wall, but not while pushing a box" {
+    let g = Game.start(0)
+    g.active = CRANTI
+    for _ in 0..60 { g.step(KEY_LEFT) }
+    assert g.cats[CRANTI].stuck
+    for _ in 0..5 { g.step(KEY_RIGHT) }
+    assert !g.cats[CRANTI].stuck
+
+    g.crates[0].hanging = false
+    hold(mut g, 0, 60)
+    put(mut g, MIUKI, 32)
+    g.active = MIUKI
+    for _ in 0..40 { g.step(KEY_RIGHT) }
+    assert g.cats[MIUKI].pushing
+    assert !g.cats[MIUKI].stuck
+}
+
+test "a walk goes through its pictures once per stride, both ways" {
+    for d in [1i64, -1] {
+        let changes: i64 = 0
+        for i in 0..340i64 {
+            let now = step_frame(12, 34.0, 1000 + i * d, d.to_f64())
+            let next = step_frame(12, 34.0, 1000 + (i + 1) * d, d.to_f64())
+            assert next == now || next == (now + 1) % 12
+            if next != now { changes += 1 }
+        }
+        assert changes == 120
+    }
 }
