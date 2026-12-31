@@ -35,7 +35,7 @@ pub const MIUKI_IDLE: Strip = Strip { name: "cats/miuki_idle", frames: 6, w: 222
 pub const MIUKI_PUSH: Strip = Strip { name: "cats/miuki_push", frames: 12, w: 239.0, h: 125.0, foot_x: 145.3, foot_y: 122.9, stride: 20.0 }
 pub const MIUKI_WALK: Strip = Strip { name: "cats/miuki_walk", frames: 12, w: 222.0, h: 152.0, foot_x: 109.4, foot_y: 150.2, stride: 28.0 }
 
-pub const DOG_WALK: Strip = Strip { name: "world/dog_walk", frames: 8, w: 306.0, h: 272.0, foot_x: 147.4, foot_y: 265.0, rate: 10 }
+pub const DOG_WALK: Strip = Strip { name: "world/dog_walk", frames: 12, w: 306.0, h: 270.0, foot_x: 147.7, foot_y: 266.3, stride: 36.0 }
 pub const DOG_CHARM: Strip = Strip { name: "world/dog_charm", frames: 8, w: 315.0, h: 259.0, foot_x: 139.0, foot_y: 253.2, rate: 8 }
 pub const RAT_WALK: Strip = Strip { name: "world/rat_walk", frames: 8, w: 193.0, h: 75.0, foot_x: 105.0, foot_y: 72.9, stride: 3.7 }
 pub const DOG_BARK: Strip = Strip { name: "world/dog_bark", frames: 1, w: 329.0, h: 252.0, foot_x: 154.4, foot_y: 248.7, rate: 1 }

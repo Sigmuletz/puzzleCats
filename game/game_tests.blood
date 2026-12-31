@@ -275,7 +275,10 @@ test "level 3 can be finished, using all three cats" {
     let g = Game.start(2)
     walk(mut g, MISSY, 14)
     press(mut g, MISSY, KEY_CHARM)
-    hold(mut g, 0, 240)
+    hold(mut g, 0, 10)
+    assert dog_follows(g, g.dogs[0])
+    hold(mut g, 0, 230)
+    assert !dog_follows(g, g.dogs[0])
     assert is_on(g, 'P') && opened(g, 'G') == 16
     walk(mut g, CRANTI, 34)
     chase(mut g, 0)

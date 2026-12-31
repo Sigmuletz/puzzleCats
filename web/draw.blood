@@ -180,7 +180,7 @@ fn draw_dog(g: puzzlecats.Game, dog: puzzlecats.Dog, cam: f64) needs { Canvas } 
     let y = f(dog.y)
     let bowl = puzzlecats.find(g.level, 'F')
     if dog.mood == .Charmed {
-        draw_strip(DOG_CHARM, g.frame, x, y, d)
+        if puzzlecats.dog_follows(g, dog) { draw_walk(DOG_WALK, dog.x, x, y, d) } else { draw_strip(DOG_CHARM, g.frame, x, y, d) }
         draw_hearts(x + d * 14.0, y - 46.0, g.frame, 3)
     } else if dog.mood == .Eating && dog.x == bowl.x - 20 {
         draw_strip(DOG_EAT, 0, x, y, d)
@@ -193,7 +193,7 @@ fn draw_dog(g: puzzlecats.Game, dog: puzzlecats.Dog, cam: f64) needs { Canvas } 
             Canvas.curve(x + d * 33.0, hy + a * 0.6, x + d * 36.0, hy + a * 0.8, x + d * 40.0, hy + a, 2.0, WHITE)
         }
     } else {
-        draw_strip(DOG_WALK, g.frame, x, y, d)
+        draw_walk(DOG_WALK, dog.x, x, y, d)
     }
     let bx = f(bowl.x) + 8.0 - cam
     if puzzlecats.is_on(g, 'L') { draw_strip(BOWL_FULL, 0, bx, y + 0.5, 1.0) } else { draw_strip(BOWL_EMPTY, 0, bx, y + 0.5, 1.0) }

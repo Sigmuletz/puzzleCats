@@ -744,11 +744,24 @@ fn step_rat(mut g: Game, i: u64) {
     }
 }
 
-/// Take a dog one pixel along, unless a wall, a shut gate or an edge stops it.
-fn walk_dog(mut g: Game, i: u64) {
-    let d = g.dogs[i]
+/// Whether a dog can go one pixel along: no wall, shut gate or edge stops it.
+fn dog_can_walk(g: Game, d: Dog) -> bool {
     let ahead = (d.x + d.dir * (DOG_HALF + 1)) / TILE
-    if solid_tile(g, ahead, d.y / TILE) && !solid_tile(g, ahead, d.y / TILE - 1) { g.dogs[i].x += d.dir }
+    solid_tile(g, ahead, d.y / TILE) && !solid_tile(g, ahead, d.y / TILE - 1)
+}
+
+fn walk_dog(mut g: Game, i: u64) {
+    if dog_can_walk(g, g.dogs[i]) { g.dogs[i].x += g.dogs[i].dir }
+}
+
+fn dog_is_charmed(g: Game, d: Dog) -> bool {
+    let m = g.cats[MISSY]
+    m.mode == .Charm && abs(m.cx() - d.x) <= CHARM_RANGE && abs(m.feet() - d.y) < 32
+}
+
+/// Whether a charmed dog is on its way to Missy, rather than standing by her.
+pub fn dog_follows(g: Game, d: Dog) -> bool {
+    dog_is_charmed(g, d) && abs(g.cats[MISSY].cx() - d.x) > 48 && dog_can_walk(g, d)
 }
 
 fn step_dog(mut g: Game, i: u64) {
@@ -765,10 +778,10 @@ fn step_dog(mut g: Game, i: u64) {
         return
     }
     let m = g.cats[MISSY]
-    if m.mode == .Charm && abs(m.cx() - d.x) <= CHARM_RANGE && abs(m.feet() - d.y) < 32 {
+    if dog_is_charmed(g, d) {
         g.dogs[i].dazed = 60
         g.dogs[i].dir = if m.cx() > d.x { 1 } else { -1 }
-        if abs(m.cx() - d.x) > 48 && g.frame % 2 == 0 { walk_dog(mut g, i) }
+        if g.frame % 2 == 0 && dog_follows(g, g.dogs[i]) { walk_dog(mut g, i) }
     }
     if g.dogs[i].dazed > 0 {
         g.dogs[i].dazed -= 1
