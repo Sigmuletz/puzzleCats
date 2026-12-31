@@ -1,0 +1,7 @@
+/// The rules of the game: level, physics, cats and gadgets. No drawing and no host access, so
+/// every rule can be tested natively.
+Package {
+    name: "puzzlecats"
+    version: "0.1.0"
+    caps: []
+}

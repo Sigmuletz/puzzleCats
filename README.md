@@ -1,10 +1,14 @@
 # puzzleCats
 
-A cat puzzle game written in [Blood](https://github.com/anomalyco/blood).
+A puzzle platformer in the spirit of The Lost Vikings, written in [Blood](https://github.com/anomalyco/blood) and played in the browser. Three cats have to reach the end together:
+
+- **Miuki** is heavy. He pushes boxes, holds down floor plates, flattens traps and pulls levers.
+- **Missy** has long legs. She stretches across gaps as a bridge, reaches high switches, and charms animals.
+- **Cranti** has sharp claws. She jumps, climbs scratching posts, and swipes at rats and ropes.
 
 ## Setup
 
-Needs Clang 16+ on Linux, or Xcode Command Line Tools on macOS 15+ (Apple Silicon).
+Needs Clang 16+ and `wasm-ld` (the `lld` package) on Linux, or Xcode Command Line Tools on macOS 15+ (Apple Silicon).
 Blood is pre-alpha, so install the version this project was set up with, 0.0.28:
 
 ```sh
@@ -13,11 +17,22 @@ sh install.sh --version 0.0.28
 export PATH="$HOME/.blood/bin:$PATH"
 ```
 
+## Play
+
+```sh
+./build.sh
+python3 -m http.server -d dist
+```
+
+Then open http://localhost:8000.
+
 ## Develop
 
 ```sh
 blood check
 blood lint
 blood test
-blood run
 ```
+
+- `game/` is the rules: the level map (`level.blood`), and movement, skills and gadgets (`game.blood`). It never draws, so `blood test` can play the whole level.
+- `web/` draws the game and exports it to the page. `web/page/` is the page itself.

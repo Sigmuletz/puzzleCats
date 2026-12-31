@@ -1,0 +1,13 @@
+/// The browser side: draws the game through the `Canvas` calls that `page/main.js` provides and
+/// exports the `pc_*` functions it calls every frame.
+Package {
+    name: "puzzlecats.web"
+    version: "0.1.0"
+    entry: "puzzlecats.web.main"
+    deps: [Dep { name: "puzzlecats", caps: [] }]
+    caps: []
+    ffi: Ffi {
+        symbols: ["pc_*", "cv_*"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}
