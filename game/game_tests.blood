@@ -21,7 +21,7 @@ fn put(mut g: Game, who: u64, col: i64) {
     g.cats[who].y = 13 * TILE - g.cats[who].h
 }
 
-/// Up to the point where all three are across the water.
+/// Level 1, up to the point where all three are across the water.
 fn cross_water(mut g: Game) {
     go(mut g, KEY_RIGHT, 13)
     hold(mut g, KEY_MISSY, 1)
@@ -51,20 +51,20 @@ fn drop_box(mut g: Game) {
     hold(mut g, 0, 60)
 }
 
-test "the level can be finished, using all three cats" {
-    let g = Game.start()
+test "level 1 can be finished, using all three cats" {
+    let g = Game.start(0)
     cross_water(mut g)
-    assert g.trap_flat
+    assert is_on(g, 'T')
     assert g.cats[MISSY].x >= 19 * TILE
-    assert g.plate_down && g.hatch == 16
+    assert is_on(g, 'P') && opened(g, 'H') == 16
 
     drop_box(mut g)
-    assert g.rat.fleeing > 0
-    assert !g.crate.hanging
+    assert g.rats[0].fleeing > 0
+    assert !g.crates[0].hanging
 
     hold(mut g, KEY_MIUKI, 1)
     go(mut g, KEY_RIGHT, 45)
-    assert g.hole_filled && g.gate == 16
+    assert is_on(g, 'B') && opened(g, 'G') == 16
 
     hold(mut g, KEY_MISSY, 1)
     go(mut g, KEY_RIGHT, 45)
@@ -72,7 +72,7 @@ test "the level can be finished, using all three cats" {
     hold(mut g, KEY_MIUKI, 1)
     go(mut g, KEY_RIGHT, 62)
     hold(mut g, KEY_SKILL, 1)
-    assert g.lever_on && g.dog.mood == .Eating
+    assert is_on(g, 'L') && g.dogs[0].mood == .Eating
 
     go(mut g, KEY_RIGHT, 70)
     hold(mut g, KEY_MISSY, 1)
@@ -80,7 +80,7 @@ test "the level can be finished, using all three cats" {
     go(mut g, KEY_RIGHT, 72)
     hold(mut g, KEY_SKILL, 1)
     hold(mut g, 0, 60)
-    assert g.switch_on
+    assert is_on(g, 'S')
     go(mut g, KEY_RIGHT, 81)
     hold(mut g, KEY_MIUKI, 1)
     go(mut g, KEY_RIGHT, 82)
@@ -93,7 +93,7 @@ test "the level can be finished, using all three cats" {
 
 test "only Cranti jumps" {
     for who: u64 in 0..3 {
-        let g = Game.start()
+        let g = Game.start(0)
         g.active = who
         hold(mut g, 0, 5)
         let y = g.cats[who].y
@@ -103,31 +103,31 @@ test "only Cranti jumps" {
 }
 
 test "the trap scares light cats and Miuki flattens it" {
-    let g = Game.start()
+    let g = Game.start(0)
     hold(mut g, KEY_MISSY, 1)
     hold(mut g, KEY_RIGHT, 120)
-    assert !g.trap_flat && g.cats[MISSY].x < 10 * TILE
+    assert !is_on(g, 'T') && g.cats[MISSY].x < 10 * TILE
 }
 
 test "only Miuki is heavy enough for the plate" {
-    let g = Game.start()
+    let g = Game.start(0)
     put(mut g, MISSY, 22)
     put(mut g, CRANTI, 23)
     hold(mut g, 0, 30)
-    assert !g.plate_down
+    assert !is_on(g, 'P')
     put(mut g, MIUKI, 22)
     hold(mut g, 0, 30)
-    assert g.plate_down
+    assert is_on(g, 'P')
 }
 
 test "Miuki can't cross the water without Missy" {
-    let g = Game.start()
+    let g = Game.start(0)
     go(mut g, KEY_RIGHT, 30)
     assert g.cats[MIUKI].x < 19 * TILE
 }
 
 test "Missy stays put while a cat is on her back" {
-    let g = Game.start()
+    let g = Game.start(0)
     put(mut g, MISSY, 14)
     g.active = MISSY
     hold(mut g, 0, 2)
@@ -144,31 +144,33 @@ test "Missy stays put while a cat is on her back" {
 
 test "only Miuki pushes the box" {
     for who: u64 in 0..3 {
-        let g = Game.start()
-        g.crate.hanging = false
+        let g = Game.start(0)
+        g.crates[0].hanging = false
         hold(mut g, 0, 60)
-        let x = g.crate.x
+        let x = g.crates[0].x
         put(mut g, who, 32)
         g.active = who
         hold(mut g, KEY_RIGHT, 60)
-        assert (g.crate.x > x) == (who == MIUKI)
+        assert (g.crates[0].x > x) == (who == MIUKI)
     }
 }
 
 test "the box comes back if it falls in the water" {
-    let g = Game.start()
-    g.crate = Crate { x: 16 * TILE, y: 12 * TILE, vy: 0, ry: 0, hanging: false }
+    let g = Game.start(0)
+    g.crates[0].hanging = false
+    g.crates[0].x = 16 * TILE
+    g.crates[0].y = 12 * TILE
     hold(mut g, 0, 90)
-    assert g.crate.hanging
+    assert g.crates[0].hanging
 }
 
 test "the dog sends cats back unless Missy charms it" {
-    let g = Game.start()
+    let g = Game.start(0)
     put(mut g, MIUKI, 45)
     go(mut g, KEY_RIGHT, 60)
     assert g.cats[MIUKI].x < 50 * TILE
 
-    let h = Game.start()
+    let h = Game.start(0)
     put(mut h, MIUKI, 45)
     put(mut h, MISSY, 44)
     h.active = MISSY
@@ -177,4 +179,223 @@ test "the dog sends cats back unless Missy charms it" {
     h.active = MIUKI
     go(mut h, KEY_RIGHT, 60)
     assert h.cats[MIUKI].x >= 59 * TILE
+}
+
+/// Play as `who`, walking to column `col`.
+fn walk(mut g: Game, who: u64, col: i64) {
+    g.step(pick(who))
+    go(mut g, if g.cats[who].cx() < col * TILE + 8 { KEY_RIGHT } else { KEY_LEFT }, col)
+}
+
+fn pick(who: u64) -> u32 {
+    match who {
+        0 => KEY_MIUKI
+        1 => KEY_MISSY
+        _ => KEY_CRANTI
+    }
+}
+
+/// One press of a key as `who`, and then a second's wait.
+fn press(mut g: Game, who: u64, key: u32) {
+    hold(mut g, pick(who), 1)
+    hold(mut g, key, 1)
+    hold(mut g, 0, 60)
+}
+
+/// Cranti swipes until the rat in front of her runs off.
+fn chase(mut g: Game, rat: u64) {
+    for _ in 0..20 {
+        if g.rats[rat].fleeing == 0 {
+            hold(mut g, KEY_SKILL, 1)
+            hold(mut g, 0, 16)
+        }
+    }
+    assert g.rats[rat].fleeing > 0
+}
+
+/// Cranti jumps from the box to the post on her left, and climbs it.
+fn up_from_box(mut g: Game) {
+    hold(mut g, KEY_LEFT | KEY_JUMP, 45)
+    hold(mut g, KEY_LEFT | KEY_UP, 120)
+}
+
+fn all_home(mut g: Game) {
+    walk(mut g, MISSY, find(g.level, 'E').x / TILE + 2)
+    walk(mut g, MIUKI, find(g.level, 'E').x / TILE + 3)
+    assert !g.won
+    walk(mut g, CRANTI, find(g.level, 'E').x / TILE + 4)
+}
+
+test "level 2 can be finished, using all three cats" {
+    let g = Game.start(1)
+    walk(mut g, MIUKI, 6)
+    assert g.crates[1].x == 7 * TILE
+    // Up on the box, up on the block, and up the post.
+    g.step(KEY_CRANTI)
+    go(mut g, KEY_LEFT, 11)
+    walk(mut g, MIUKI, 14)
+    walk(mut g, CRANTI, 9)
+    hold(mut g, KEY_LEFT | KEY_JUMP, 40)
+    assert g.cats[CRANTI].feet() == 12 * TILE
+    up_from_box(mut g)
+    assert g.cats[CRANTI].feet() <= 10 * TILE
+    hold(mut g, KEY_LEFT | KEY_UP, 200)
+    assert g.cats[CRANTI].feet() == 4 * TILE
+    walk(mut g, CRANTI, 3)
+    hold(mut g, KEY_RIGHT | KEY_JUMP, 50)
+    assert g.cats[CRANTI].feet() == 5 * TILE
+    walk(mut g, CRANTI, 12)
+    chase(mut g, 0)
+    walk(mut g, CRANTI, 27)
+    hold(mut g, KEY_SKILL, 1)
+    hold(mut g, 0, 80)
+    assert is_on(g, 'P') && opened(g, 'G') == 16
+
+    walk(mut g, MISSY, 25)
+    walk(mut g, MIUKI, 28)
+    walk(mut g, MISSY, 26)
+    walk(mut g, MIUKI, 44)
+    assert is_on(g, 'B')
+    walk(mut g, MISSY, 46)
+    press(mut g, MISSY, KEY_SKILL)
+    walk(mut g, MIUKI, 60)
+    assert is_on(g, 'T') && opened(g, 'g') == 16
+    walk(mut g, CRANTI, 53)
+    press(mut g, MISSY, KEY_RIGHT)
+    walk(mut g, CRANTI, 67)
+    chase(mut g, 1)
+    walk(mut g, MISSY, 73)
+    press(mut g, MISSY, KEY_SKILL)
+    assert is_on(g, 'S')
+    all_home(mut g)
+    assert g.won
+}
+
+test "level 3 can be finished, using all three cats" {
+    let g = Game.start(2)
+    walk(mut g, MISSY, 14)
+    press(mut g, MISSY, KEY_CHARM)
+    hold(mut g, 0, 240)
+    assert is_on(g, 'P') && opened(g, 'G') == 16
+    walk(mut g, CRANTI, 34)
+    chase(mut g, 0)
+    walk(mut g, MIUKI, 43)
+    press(mut g, MIUKI, KEY_SKILL)
+    walk(mut g, MISSY, 59)
+    assert is_on(g, 'P') && g.dogs[0].mood == .Eating
+    press(mut g, MISSY, KEY_SKILL)
+    assert g.bridge.on
+
+    walk(mut g, CRANTI, 46)
+    hold(mut g, KEY_RIGHT | KEY_JUMP, 45)
+    hold(mut g, KEY_RIGHT | KEY_UP, 110)
+    walk(mut g, CRANTI, 55)
+    hold(mut g, KEY_SKILL, 1)
+    hold(mut g, 0, 80)
+    walk(mut g, MIUKI, 72)
+    assert is_on(g, 'B')
+    walk(mut g, CRANTI, 72)
+    press(mut g, MISSY, KEY_RIGHT)
+    all_home(mut g)
+    assert g.won
+}
+
+test "level 4 can be finished, using all three cats" {
+    let g = Game.start(3)
+    walk(mut g, MIUKI, 5)
+    walk(mut g, MIUKI, 10)
+    walk(mut g, CRANTI, 6)
+    hold(mut g, KEY_LEFT | KEY_JUMP, 40)
+    assert g.cats[CRANTI].feet() == 12 * TILE
+    up_from_box(mut g)
+    assert g.cats[CRANTI].feet() == 6 * TILE
+    walk(mut g, CRANTI, 3)
+    hold(mut g, KEY_RIGHT | KEY_JUMP, 50)
+    walk(mut g, CRANTI, 10)
+    chase(mut g, 0)
+    walk(mut g, MISSY, 16)
+    press(mut g, MISSY, KEY_SKILL)
+    assert opened(g, 'D') == 16
+
+    walk(mut g, MISSY, 27)
+    press(mut g, MISSY, KEY_SKILL)
+    walk(mut g, CRANTI, 34)
+    walk(mut g, MIUKI, 35)
+    press(mut g, MISSY, KEY_RIGHT)
+    walk(mut g, MISSY, 36)
+    press(mut g, MISSY, KEY_CHARM)
+    hold(mut g, 0, 240)
+    assert is_on(g, 'P') && opened(g, 'G') == 0
+    walk(mut g, MIUKI, 53)
+    hold(mut g, 0, 30)
+    assert opened(g, 'G') == 16
+    walk(mut g, CRANTI, 59)
+    hold(mut g, KEY_RIGHT | KEY_JUMP, 45)
+    hold(mut g, KEY_RIGHT | KEY_UP, 85)
+    chase(mut g, 1)
+    walk(mut g, CRANTI, 68)
+    hold(mut g, KEY_SKILL, 1)
+    hold(mut g, 0, 80)
+    assert is_on(g, 'W')
+    walk(mut g, MIUKI, 59)
+    press(mut g, MIUKI, KEY_SKILL)
+    walk(mut g, MISSY, 62)
+    walk(mut g, MIUKI, 74)
+    walk(mut g, MIUKI, 78)
+    assert is_on(g, 'B') && opened(g, 'd') == 0
+    walk(mut g, MISSY, 77)
+    press(mut g, MISSY, KEY_SKILL)
+    walk(mut g, CRANTI, 77)
+    all_home(mut g)
+    assert g.won
+}
+
+test "Cranti can't reach the high posts without a box" {
+    for level: u64 in 1..4 {
+        if level == 2 { continue }
+        let g = Game.start(level)
+        g.crates[1].x = 20 * TILE
+        put(mut g, CRANTI, if level == 1 { 7 } else { 4 })
+        g.active = CRANTI
+        hold(mut g, 0, 2)
+        hold(mut g, KEY_LEFT | KEY_JUMP, 60)
+        hold(mut g, KEY_LEFT | KEY_UP, 60)
+        assert g.cats[CRANTI].feet() == 13 * TILE
+    }
+}
+
+test "Miuki can't hold a gate open for himself" {
+    let g = Game.start(1)
+    put(mut g, MIUKI, 60)
+    g.active = MIUKI
+    hold(mut g, 0, 30)
+    assert opened(g, 'g') == 16
+    go(mut g, KEY_RIGHT, 70)
+    assert g.cats[MIUKI].x < 66 * TILE
+}
+
+test "a swipe at the cut rope fetches a box that was pushed the wrong way" {
+    let g = Game.start(2)
+    put(mut g, CRANTI, 55)
+    g.cats[CRANTI].y = 5 * TILE - 13
+    g.active = CRANTI
+    hold(mut g, 0, 2)
+    hold(mut g, KEY_SKILL, 1)
+    hold(mut g, 0, 80)
+    hold(mut g, KEY_SKILL, 1)
+    hold(mut g, 0, 20)
+    assert !g.crates[0].hanging
+    g.crates[0].x -= 40
+    hold(mut g, KEY_SKILL, 1)
+    assert g.crates[0].hanging
+}
+
+test "a scared cat goes back to the last safe place on its own floor" {
+    let g = Game.start(1)
+    put(mut g, CRANTI, 9)
+    g.cats[CRANTI].y = 5 * TILE - 13
+    g.active = CRANTI
+    hold(mut g, 0, 5)
+    go(mut g, KEY_RIGHT, 20)
+    assert g.cats[CRANTI].feet() == 5 * TILE && g.cats[CRANTI].x < 14 * TILE
 }

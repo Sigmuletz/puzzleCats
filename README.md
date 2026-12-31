@@ -1,6 +1,6 @@
 # puzzleCats
 
-A puzzle platformer in the spirit of The Lost Vikings, written in [Blood](https://github.com/anomalyco/blood) and played in the browser. Three cats have to reach the end together:
+A puzzle platformer in the spirit of The Lost Vikings, written in [Blood](https://github.com/anomalyco/blood) and played in the browser. Three cats have to reach the end of each of its four levels together:
 
 - **Miuki** is heavy. He pushes boxes, holds down floor plates, flattens traps and pulls levers.
 - **Missy** has long legs. She stretches across gaps as a bridge, reaches high switches, and charms animals.
@@ -34,8 +34,10 @@ blood lint
 blood test
 ```
 
-- `game/` is the rules: the level map (`level.blood`), and movement, skills and gadgets (`game.blood`). It never draws, so `blood test` can play the whole level.
+- `game/` is the rules: the level maps (`level.blood`), and movement, skills and gadgets (`game.blood`). It never draws, so `blood test` can play every level from start to finish.
 - `web/` draws the game and exports it to the page. `web/page/` is the page itself, with the drawn cats and world in `web/page/cats/` and `web/page/world/`. `web/moves.blood` lists each animal and object picture's frame size, feet position and speed, and `web/room.blood` builds the room from repeating pieces.
+
+To add a level, draw its map in `MAPS`, raise `LEVELS`, and list in `wires` which gadgets open which doors. Then give it hints in `web/draw.blood`, a button in `web/page/index.html` and a playthrough in `game/game_tests.blood`.
 
 ## Versions
 

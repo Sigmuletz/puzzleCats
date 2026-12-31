@@ -11,6 +11,8 @@ const DEEP: u32 = 0x3e5c6cff
 const BACK_FLOOR: f64 = 205.0
 /// The back wall moves slower than the room, so it looks further away.
 const BACK_SPEED: f64 = 0.6
+/// How long the row of furniture is before it repeats.
+const BACK_EVERY: f64 = 1110.0
 
 /// Furniture on the back wall. `x, y` is its top left corner before the camera moves.
 struct Furniture { name: str, x: f64, y: f64, w: f64, h: f64 }
@@ -52,8 +54,8 @@ fn tile_run(name: str, every: i64, sy: f64, h: f64, from: i64, to: i64, y: f64, 
 }
 
 /// Whether a tile is brickwork. Everything outside the map counts, so its outer edge has no rim.
-fn brick(tx: i64, ty: i64) -> bool {
-    ty < 0 || ty >= puzzlecats.ROWS.to_i64() || puzzlecats.tile(tx, ty) == '#'
+fn brick(level: u64, tx: i64, ty: i64) -> bool {
+    ty < 0 || ty >= puzzlecats.ROWS.to_i64() || puzzlecats.tile(level, tx, ty) == '#'
 }
 
 /// Which part of the brickwork a row of tiles is being checked for.
@@ -64,28 +66,28 @@ enum Layer {
     Top
 }
 
-fn in_layer(tx: i64, ty: i64, layer: Layer) -> bool {
-    if !brick(tx, ty) { return false }
+fn in_layer(level: u64, tx: i64, ty: i64, layer: Layer) -> bool {
+    if !brick(level, tx, ty) { return false }
     match layer {
         .Fill => true
-        .Bottom => !brick(tx, ty + 1)
+        .Bottom => !brick(level, tx, ty + 1)
         // The bottom of the box's hole has no floorboards.
-        .Top => !brick(tx, ty - 1) && puzzlecats.tile(tx, ty - 1) != 'B'
+        .Top => !brick(level, tx, ty - 1) && puzzlecats.tile(level, tx, ty - 1) != 'B'
     }
 }
 
 /// Draw one layer of the brickwork, a whole run of tiles at a time.
-fn draw_bricks(first: i64, last: i64, layer: Layer, cam: f64) needs { Canvas } {
+fn draw_bricks(level: u64, first: i64, last: i64, layer: Layer, cam: f64) needs { Canvas } {
     for ty in 0..puzzlecats.ROWS.to_i64() {
         let y = ty * puzzlecats.TILE
         let tx = first
         while tx < last {
-            if !in_layer(tx, ty, layer) {
+            if !in_layer(level, tx, ty, layer) {
                 tx += 1
                 continue
             }
             let start = tx
-            while tx < last && in_layer(tx, ty, layer) { tx += 1 }
+            while tx < last && in_layer(level, tx, ty, layer) { tx += 1 }
             let from = start * puzzlecats.TILE
             let to = tx * puzzlecats.TILE
             match layer {
@@ -97,26 +99,31 @@ fn draw_bricks(first: i64, last: i64, layer: Layer, cam: f64) needs { Canvas } {
     }
 }
 
-fn draw_back(cam: f64) needs { Canvas } {
+fn draw_back(level: u64, cam: f64) needs { Canvas } {
     let shift = cam * BACK_SPEED
     for i in 0..24i64 {
         let x = f(i * 64) - shift
         if x > -64.0 && x < f(puzzlecats.VIEW_W) { tile("world/wall", 0.0, 0.0, 64.0, 208.0, x, 0.0) }
     }
     for p in FURNITURE {
-        let x = p.x - shift
         let w = p.w / DETAIL
-        if x > -w && x < f(puzzlecats.VIEW_W) {
-            Canvas.picture(p.name, 0.0, 0.0, p.w, p.h, x, p.y, w, p.h / DETAIL, 1.0)
+        // Each level starts at another place along the same wall, which repeats.
+        let x = p.x - shift - f(level.to_i64() * 300)
+        for _ in 0..2 {
+            if x > -w && x < f(puzzlecats.VIEW_W) {
+                Canvas.picture(p.name, 0.0, 0.0, p.w, p.h, x, p.y, w, p.h / DETAIL, 1.0)
+            }
+            x += BACK_EVERY
         }
     }
 }
 
 fn draw_room(g: puzzlecats.Game, cam: f64) needs { Canvas } {
+    let level = g.level
     Canvas.rect(0.0, 0.0, f(puzzlecats.VIEW_W), f(puzzlecats.VIEW_H), DEEP)
-    draw_back(cam)
+    draw_back(level, cam)
     let first = g.cam / puzzlecats.TILE
-    let last = std.num.min(first + 31, puzzlecats.map_width())
+    let last = std.num.min(first + 31, puzzlecats.map_width(level))
     let ripple = g.frame / 10 % 6
     for tx in first..last {
         let px = tx * puzzlecats.TILE
@@ -124,8 +131,8 @@ fn draw_room(g: puzzlecats.Game, cam: f64) needs { Canvas } {
         for ty in 0..puzzlecats.ROWS.to_i64() {
             let py = ty * puzzlecats.TILE
             let y = f(py)
-            match puzzlecats.tile(tx, ty) {
-                '~' => if puzzlecats.tile(tx, ty - 1) == '~' { tile("world/water_fill", f(px % 64), f(py % 32), T, T, x, y) }
+            match puzzlecats.tile(level, tx, ty) {
+                '~' => if puzzlecats.tile(level, tx, ty - 1) == '~' { tile("world/water_fill", f(px % 64), f(py % 32), T, T, x, y) }
                     else { tile("world/water_top", f(ripple * 64 + px % 64), 0.0, T, T, x, y) }
                 'c' => tile("world/post", 0.0, f(py % 32), T, T, x, y)
                 'B' => tile("world/hole", 0.0, 0.0, T, T, x, y)
@@ -133,21 +140,24 @@ fn draw_room(g: puzzlecats.Game, cam: f64) needs { Canvas } {
             }
         }
     }
-    draw_bricks(first, last, .Fill, cam)
+    draw_bricks(level, first, last, .Fill, cam)
     for tx in first..last {
         for ty in 0..puzzlecats.ROWS.to_i64() {
-            if brick(tx, ty) {
+            if brick(level, tx, ty) {
                 let x = f(tx) * T - cam
                 let y = ty * puzzlecats.TILE
-                if !brick(tx - 1, ty) { tile("world/ground_left", 0.0, f(y % 64), 3.0, T, x, f(y)) }
-                if !brick(tx + 1, ty) { tile("world/ground_right", 0.0, f(y % 64), 3.0, T, x + 13.0, f(y)) }
+                if !brick(level, tx - 1, ty) { tile("world/ground_left", 0.0, f(y % 64), 3.0, T, x, f(y)) }
+                if !brick(level, tx + 1, ty) { tile("world/ground_right", 0.0, f(y % 64), 3.0, T, x + 13.0, f(y)) }
             }
         }
     }
-    draw_bricks(first, last, .Bottom, cam)
-    draw_bricks(first, last, .Top, cam)
-    let post = puzzlecats.find_all('c')
-    let x = f(post[0].x) - 2.0 - cam
-    tile("world/post_end", 0.0, 0.0, 20.0, 6.0, x, f(post[0].y))
-    tile("world/post_end", 0.0, 0.0, 20.0, 6.0, x, f(post[post.len() - 1].y) + 10.0)
+    draw_bricks(level, first, last, .Bottom, cam)
+    draw_bricks(level, first, last, .Top, cam)
+    for post in puzzlecats.find_all(level, 'c') {
+        let tx = post.x / puzzlecats.TILE
+        let ty = post.y / puzzlecats.TILE
+        let x = f(post.x) - 2.0 - cam
+        if puzzlecats.tile(level, tx, ty - 1) != 'c' { tile("world/post_end", 0.0, 0.0, 20.0, 6.0, x, f(post.y)) }
+        if puzzlecats.tile(level, tx, ty + 1) != 'c' { tile("world/post_end", 0.0, 0.0, 20.0, 6.0, x, f(post.y) + 10.0) }
+    }
 }

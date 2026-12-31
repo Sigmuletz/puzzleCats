@@ -26,6 +26,8 @@ const pictures = {};
 
 const canvas = $('view'), ctx = canvas.getContext('2d');
 let game, exports, playing = false, status = -1, hint = '';
+let level = 0;
+let winTimer = 0;
 let held = 0;      // keys that are down now
 let tapped = 0;    // keys pressed since the last step, so that a quick tap is never lost
 
@@ -111,13 +113,14 @@ function draw() {
   exports.pc_draw(game);
   const now = exports.pc_status(game);
   if (now === status) return;
+  if (now & 4) won(); else clearTimeout(winTimer);
   status = now;
   const cat = now & 3;
   [...$('cats').children].forEach((b, i) => b.setAttribute('aria-pressed', i === cat));
   document.querySelectorAll('#pad [data-cat]').forEach(b => { b.hidden = +b.dataset.cat !== cat; });
   $('skill').textContent = SKILLS[cat];
 }
-let last = 0, owed = 0;
+let last = 0, owed = 0, frame = 0;
 function tick(time) {
   if (!playing) return;
   // After a pause or a hidden tab, carry on from here instead of catching up.
@@ -134,10 +137,13 @@ function tick(time) {
     fail(error);
     return;
   }
-  requestAnimationFrame(tick);
+  frame = requestAnimationFrame(tick);
 }
 function fail(error) {
   console.error(error);
+  clearTimeout(winTimer);
+  $('picks').hidden = true;
+  $('play').hidden = false;
   playing = false;
   $('message').textContent = 'Something went wrong and the game stopped.';
   $('play').textContent = 'Reload';
@@ -146,11 +152,76 @@ function fail(error) {
   $('cover').hidden = false;
 }
 
+// ---- Levels ----
+
+const picks = [...$('picks').children];
+const DONE = 'puzzlecats-done';
+let done = [];
+try { done = JSON.parse(localStorage.getItem(DONE)) || []; } catch { /* nothing saved, or not allowed to */ }
+
+function won() {
+  clearTimeout(winTimer);
+  if (!done.includes(level)) done.push(level);
+  try { localStorage.setItem(DONE, JSON.stringify(done)); } catch { /* marks last until the page closes */ }
+  // Leave a moment for the hearts.
+  winTimer = setTimeout(() => {
+    const last = level === picks.length - 1;
+    showLevels(last ? 'All three made it, and that was the last level. Well played!' : 'All three made it to the cushion!');
+    $('play').textContent = last ? 'Play again' : 'Next level';
+    $('play').onclick = () => open(last ? level : level + 1);
+  }, 1800);
+}
+
+/// Pause and show the level list over the picture.
+function showLevels(message) {
+  clearTimeout(winTimer);
+  playing = false;
+  held = tapped = 0;
+  $('message').textContent = message;
+  picks.forEach((b, i) => {
+    b.setAttribute('aria-current', i === level);
+    b.querySelector('small').textContent = done.includes(i) ? 'Finished' : '';
+  });
+  $('picks').hidden = false;
+  $('cover').hidden = false;
+}
+
+function resume() {
+  $('cover').hidden = true;
+  document.activeElement?.blur();
+  try { audio ||= new AudioContext(); } catch { /* no sound, still playable */ }
+  held = tapped = 0;
+  playing = true;
+  last = performance.now();
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(tick);
+}
+
+function open(n) {
+  clearTimeout(winTimer);
+  level = n;
+  exports.pc_open(game, n);
+  status = -1;
+  resume();
+}
+
+function pause() {
+  if (!playing) return;
+  // After a win the list is on its way anyway.
+  if (status > 0 && status & 4) return;
+  showLevels('Pick a level, or carry on with this one.');
+  $('play').textContent = 'Carry on';
+  $('play').onclick = resume;
+}
+picks.forEach((b, i) => { b.onclick = () => open(i); });
+$('levels').addEventListener('click', pause);
+
 // ---- Input ----
 
 function press(bit) { held |= bit; tapped |= bit; }
 function release(bit) { held &= ~bit; }
 addEventListener('keydown', e => {
+  if (e.code === 'Escape') { pause(); return; }
   const bit = KEYS[e.code];
   if (!bit || !playing || e.ctrlKey || e.metaKey || e.altKey) return;
   // Shift+Tab still leaves the game for people who move around by keyboard.
@@ -194,16 +265,11 @@ async function load() {
   exports.__wasm_call_ctors?.();
   game = exports.pc_new();
   draw();
+  showLevels($('message').textContent);
+  const next = picks.findIndex((_, i) => !done.includes(i));
   $('play').textContent = 'Play';
   $('play').disabled = false;
-  $('play').onclick = () => {
-    $('cover').hidden = true;
-    $('play').blur();
-    try { audio = new AudioContext(); } catch { /* no sound, still playable */ }
-    playing = true;
-    last = performance.now();
-    requestAnimationFrame(tick);
-  };
+  $('play').onclick = () => open(Math.max(next, 0));
 }
 load().catch(fail);
 }

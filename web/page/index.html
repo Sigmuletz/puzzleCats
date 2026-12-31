@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>puzzleCats</title>
-<meta name="claude:search" content="A small puzzle platformer for the browser in the spirit of The Lost Vikings. The player switches between three cats, Miuki, Missy and Cranti, and combines their skills to get all of them to a cushion at the end of a house level. Hand-drawn cartoon cats in a teal, wood and red room.">
+<meta name="claude:search" content="A small puzzle platformer for the browser in the spirit of The Lost Vikings. The player switches between three cats, Miuki, Missy and Cranti, and combines their skills to get all of them to a cushion at the end of each of four house levels. Hand-drawn cartoon cats in a teal, wood and red room.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@500;800&display=swap">
 <style>
@@ -22,6 +22,16 @@ canvas{display:block;width:100%;aspect-ratio:480/272;touch-action:none}
 button{font:inherit;color:inherit;background:var(--deep);border:0;border-radius:12px;min-height:44px;padding:6px 14px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
 button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .play{background:var(--red);color:#28142a;font-size:22px;font-weight:800;padding:10px 32px}
+.tools{display:flex;gap:8px}
+.picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:min(100%,460px)}
+.picks[hidden],.play[hidden]{display:none}
+.picks button{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;text-align:left;line-height:1.2}
+.picks b{grid-row:span 2;font-size:24px;font-weight:800;color:var(--sun)}
+.picks span{align-self:end}
+.picks small{font-size:13px;align-self:start}
+.picks small:empty{display:none}
+.picks small:empty,.picks span:has(+small:empty){grid-row:span 2;align-self:center}
+.picks [aria-current=true]{box-shadow:inset 0 0 0 2px var(--sun)}
 #hint{margin:0;min-height:2.8em;text-wrap:balance;text-align:center}
 .cats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .cats button{text-align:left;line-height:1.25;padding:8px 12px}
@@ -38,15 +48,22 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .pad button.down{background:var(--red);color:#28142a}
 .keys{margin:0;text-align:center;font-size:14px}
 kbd{font:inherit;font-weight:800;color:var(--sun)}
+@media(max-width:560px){.stage:has(.cover:not([hidden])){overflow:visible;min-height:290px}.cover{border-radius:14px;padding:10px}.picks button{padding:6px 10px;font-size:14px}}
 @media(pointer:coarse){.pad{display:flex}.keys{display:none}}
 </style>
 </head>
 <body>
 <main>
-<header><h1>puzzleCats <small>__VERSION__</small></h1><button id="restart">Restart</button></header>
+<header><h1>puzzleCats <small>__VERSION__</small></h1><div class="tools"><button id="levels">Levels</button><button id="restart">Restart</button></div></header>
 <div class="stage">
 <canvas id="view" aria-label="The game: three cats in a house"></canvas>
-<div class="cover" id="cover"><p id="message">Get Miuki, Missy and Cranti to the cushion. None of them can do it alone.</p><button class="play" id="play" disabled>Loading</button></div>
+<div class="cover" id="cover"><p id="message">Get Miuki, Missy and Cranti to the cushion. None of them can do it alone.</p><button class="play" id="play" disabled>Loading</button>
+<div class="picks" id="picks" hidden>
+<button><b>1</b><span>The living room</span><small></small></button>
+<button><b>2</b><span>The top shelf</span><small></small></button>
+<button><b>3</b><span>Walk the dog</span><small></small></button>
+<button><b>4</b><span>Upstairs, downstairs</span><small></small></button>
+</div></div>
 </div>
 <p id="hint"></p>
 <div class="cats" id="cats">
@@ -67,7 +84,7 @@ kbd{font:inherit;font-weight:800;color:var(--sun)}
 <button data-key="32" id="skill">Pull</button>
 </div>
 </div>
-<p class="keys"><kbd>Arrows</kbd> or <kbd>WASD</kbd> move and climb, <kbd>Space</kbd> jump, <kbd>E</kbd> skill, <kbd>Q</kbd> charm, <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> or <kbd>Tab</kbd> switch cat, <kbd>R</kbd> restart</p>
+<p class="keys"><kbd>Arrows</kbd> or <kbd>WASD</kbd> move and climb, <kbd>Space</kbd> jump, <kbd>E</kbd> skill, <kbd>Q</kbd> charm, <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> or <kbd>Tab</kbd> switch cat, <kbd>R</kbd> restart, <kbd>Esc</kbd> levels</p>
 </main>
 <script src="main.js"></script>
 </body>
