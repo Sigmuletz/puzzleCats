@@ -1,0 +1,67 @@
+namespace puzzlecats
+
+/// Side of one map tile, in world pixels.
+pub const TILE: i64 = 16
+
+pub const ROWS: u64 = 17
+
+/// The first level, one character per tile.
+///
+///   # wall or floor      c scratching post (solid, Cranti climbs it)
+///   ~ water              1 Miuki   2 Missy   3 Cranti   C where a spooked cat comes back
+///   T snap trap          P floor plate: opens the hatch H while something heavy is on it
+///   R rat                O box hanging from a rope
+///   B box-sized hole with a plate in it: opens gate G once the box is in
+///   K dog                L heavy lever: fills the food bowl F
+///   S high paw switch: opens gate D
+///   E the cushion all three cats must reach
+pub const MAP: [str; 17] = [
+    "########################################################################################",
+    "#........................#................#.................................#..........#",
+    "#........................#................#.................................#..........#",
+    "#........................#................#.................................#..........#",
+    "#........................#.....R..........#.................................#..........#",
+    "#........................#..c#####O.......#.................................#..........#",
+    "#........................#..c.............#.................................#..........#",
+    "#........................#HHc.............#.................................#..........#",
+    "#........................#..c.............#.............................S...#..........#",
+    "#........................#..c.............#.................................#..........#",
+    "#...........................c.............G.................................D..........#",
+    "#.........................................G.................................D..........#",
+    "#.C3.2.1..T.C.......C.PP..................G.C........K...F....L....C........D...EEEEEE.#",
+    "###############~~~~####################B################################################",
+    "###############~~~~#####################################################################",
+    "###############~~~~#####################################################################",
+    "###############~~~~#####################################################################",
+]
+
+pub fn map_width() -> i64 { MAP[0].len().to_i64() }
+
+/// The map character at a tile. Outside the map, the sides are wall and the rest is empty.
+pub fn tile(tx: i64, ty: i64) -> u8 {
+    if tx < 0 || tx >= map_width() { return '#' }
+    if ty < 0 || ty >= ROWS.to_i64() { return '.' }
+    MAP[ty.to_u64()].byte(tx.to_u64())
+}
+
+/// A tile position in world pixels (its top left corner).
+@derive(Copy, Eq, Show)
+pub struct Spot { pub x: i64, pub y: i64 }
+
+/// Every tile holding `what`, left to right.
+pub fn find_all(what: u8) -> Vec<Spot> {
+    let found: Vec<Spot> = []
+    for tx in 0..map_width() {
+        for ty in 0..ROWS.to_i64() {
+            if tile(tx, ty) == what { found.push(Spot { x: tx * TILE, y: ty * TILE }) }
+        }
+    }
+    found
+}
+
+/// The first tile holding `what`. Traps if the map has none.
+pub fn find(what: u8) -> Spot { find_all(what)[0] }
+
+test "map rows are all the same width" {
+    for row in MAP { assert row.len() == MAP[0].len() }
+}

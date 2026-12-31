@@ -1,0 +1,701 @@
+namespace puzzlecats
+
+// Positions are whole pixels and speeds are 1/256 pixel per frame. Things move one pixel at a
+// time, so they always stop exactly at an edge.
+
+pub const MIUKI: u64 = 0
+pub const MISSY: u64 = 1
+pub const CRANTI: u64 = 2
+
+pub const VIEW_W: i64 = 480
+pub const VIEW_H: i64 = 272
+
+const GRAVITY: i64 = 56
+const MAX_FALL: i64 = 1280
+const JUMP: i64 = 1180
+const CLIMB: i64 = 300
+/// Longest gap Missy can bridge, in tiles.
+const BRIDGE_MAX: i64 = 5
+/// How far above her feet Missy reaches when she stands up.
+const REACH_UP: i64 = 96
+const SWIPE_RANGE: i64 = 24
+const CHARM_RANGE: i64 = 200
+const DOG_SENSE: i64 = 56
+const SWIPE_FRAMES: i64 = 16
+const REACH_FRAMES: i64 = 44
+const SPOOK_FRAMES: i64 = 50
+
+/// One bit per key the player holds.
+pub const KEY_LEFT: u32 = 1
+pub const KEY_RIGHT: u32 = 2
+pub const KEY_UP: u32 = 4
+pub const KEY_DOWN: u32 = 8
+pub const KEY_JUMP: u32 = 16
+pub const KEY_SKILL: u32 = 32
+pub const KEY_CHARM: u32 = 64
+pub const KEY_NEXT: u32 = 128
+pub const KEY_MIUKI: u32 = 256
+pub const KEY_MISSY: u32 = 512
+pub const KEY_CRANTI: u32 = 1024
+pub const KEY_RESTART: u32 = 2048
+
+/// One bit per sound the host should play this frame.
+pub const SFX_JUMP: u32 = 1
+pub const SFX_SWIPE: u32 = 2
+pub const SFX_THUD: u32 = 4
+pub const SFX_CLICK: u32 = 8
+pub const SFX_SPOOK: u32 = 16
+pub const SFX_PURR: u32 = 32
+pub const SFX_STRETCH: u32 = 64
+pub const SFX_SWITCH: u32 = 128
+pub const SFX_WIN: u32 = 256
+
+@derive(Copy, Eq, Show)
+pub enum Mode {
+    Normal
+    Climb
+    Swipe
+    Reach
+    Bridge
+    Charm
+    Spooked
+}
+
+@derive(Copy)
+pub struct Cat {
+    pub x: i64
+    pub y: i64
+    pub w: i64
+    pub h: i64
+    /// 1 when facing right, -1 when facing left.
+    pub dir: i64 = 1
+    pub vx: i64 = 0
+    pub vy: i64 = 0
+    pub rx: i64 = 0
+    pub ry: i64 = 0
+    pub grounded: bool = false
+    /// Frames left in which a jump still counts as leaving the ground.
+    pub coyote: i64 = 0
+    pub pushing: bool = false
+    pub mode: Mode = .Normal
+    pub timer: i64 = 0
+}
+
+pub fn Cat.cx(c: Cat) -> i64 { c.x + c.w / 2 }
+pub fn Cat.feet(c: Cat) -> i64 { c.y + c.h }
+
+@derive(Copy)
+pub struct Crate { pub x: i64, pub y: i64, pub vy: i64, pub ry: i64, pub hanging: bool }
+
+@derive(Copy)
+pub struct Bridge { pub on: bool, pub x0: i64, pub x1: i64, pub y: i64 }
+
+@derive(Copy)
+pub struct Rat { pub x: i64, pub y: i64, pub dir: i64, pub fleeing: i64 }
+
+@derive(Copy, Eq, Show)
+pub enum DogMood {
+    Guarding
+    Charmed
+    Eating
+}
+
+@derive(Copy)
+pub struct Dog { pub x: i64, pub y: i64, pub dir: i64, pub mood: DogMood, pub dazed: i64, pub bark: i64 }
+
+pub struct Game {
+    pub cats: [Cat; 3]
+    pub active: u64
+    pub crate: Crate
+    pub bridge: Bridge
+    pub rat: Rat
+    pub dog: Dog
+    pub trap_flat: bool
+    pub plate_down: bool
+    pub hole_filled: bool
+    pub lever_on: bool
+    pub switch_on: bool
+    /// How far each door is open, 0 to 16: hatch, box gate, last gate.
+    pub hatch: i64
+    pub gate: i64
+    pub last_gate: i64
+    pub cam: i64
+    pub frame: i64
+    pub keys: u32
+    pub sfx: u32
+    pub won: bool
+}
+
+fn start_cat(mark: u8, w: i64, h: i64) -> Cat {
+    let s = find(mark)
+    Cat { x: s.x, y: s.y + TILE - h, w, h }
+}
+
+fn hanging_crate() -> Crate {
+    let s = find('O')
+    Crate { x: s.x, y: s.y, vy: 0, ry: 0, hanging: true }
+}
+
+pub fn Game.start() -> Game {
+    let rat = find('R')
+    let dog = find('K')
+    Game {
+        cats: [start_cat('1', 22, 16), start_cat('2', 18, 18), start_cat('3', 14, 13)]
+        active: MIUKI
+        crate: hanging_crate()
+        bridge: Bridge { on: false, x0: 0, x1: 0, y: 0 }
+        rat: Rat { x: rat.x, y: rat.y + TILE, dir: 1, fleeing: 0 }
+        dog: Dog { x: dog.x, y: dog.y + TILE, dir: -1, mood: .Guarding, dazed: 0, bark: 0 }
+        trap_flat: false
+        plate_down: false
+        hole_filled: false
+        lever_on: false
+        switch_on: false
+        hatch: 0
+        gate: 0
+        last_gate: 0
+        cam: 0
+        frame: 0
+        keys: 0
+        sfx: 0
+        won: false
+    }
+}
+
+fn abs(n: i64) -> i64 { if n < 0 { -n } else { n } }
+
+/// Whether two ranges, each a start and a length, share a pixel.
+fn overlaps(a: i64, alen: i64, b: i64, blen: i64) -> bool { a < b + blen && b < a + alen }
+
+fn solid_tile(g: Game, tx: i64, ty: i64) -> bool {
+    match tile(tx, ty) {
+        '#' | 'c' => true
+        'H' => g.hatch < 16
+        'G' => g.gate < 16
+        'D' => g.last_gate < 16
+        _ => false
+    }
+}
+
+fn hits_tiles(g: Game, x: i64, y: i64, w: i64, h: i64) -> bool {
+    if x < 0 { return true }
+    let ty = std.num.max(y, 0) / TILE
+    while ty <= (y + h - 1) / TILE {
+        let tx = x / TILE
+        while tx <= (x + w - 1) / TILE {
+            if solid_tile(g, tx, ty) { return true }
+            tx += 1
+        }
+        ty += 1
+    }
+    false
+}
+
+fn hits_crate(g: Game, x: i64, y: i64, w: i64, h: i64) -> bool {
+    overlaps(x, w, g.crate.x, TILE) && overlaps(y, h, g.crate.y, TILE)
+}
+
+fn blocked(g: Game, x: i64, y: i64, w: i64, h: i64) -> bool {
+    hits_tiles(g, x, y, w, h) || hits_crate(g, x, y, w, h)
+}
+
+fn on_bridge(g: Game, who: u64) -> bool {
+    let c = g.cats[who]
+    who != MISSY && g.bridge.on && c.feet() == g.bridge.y
+        && overlaps(c.x, c.w, g.bridge.x0, g.bridge.x1 - g.bridge.x0)
+}
+
+fn supported(g: Game, who: u64) -> bool {
+    let c = g.cats[who]
+    blocked(g, c.x, c.y + 1, c.w, c.h) || on_bridge(g, who)
+}
+
+fn cat_in(g: Game, x: i64, y: i64, w: i64, h: i64) -> bool {
+    for c in g.cats {
+        if c.mode != .Bridge && overlaps(c.x, c.w, x, w) && overlaps(c.y, c.h, y, h) { return true }
+    }
+    false
+}
+
+// ---- Moving ----
+
+/// Miuki leans on the box. It moves one pixel every other frame, and never into another cat.
+fn push_crate(mut g: Game, d: i64) -> bool {
+    let b = g.crate
+    if b.hanging || !crate_supported(g) { return false }
+    if hits_tiles(g, b.x + d, b.y, TILE, TILE) { return false }
+    let ahead = if d > 0 { b.x + TILE } else { b.x - 1 }
+    if cat_in(g, ahead, b.y, 1, TILE) { return false }
+    g.cats[MIUKI].pushing = true
+    if g.frame % 2 != 0 { return false }
+    g.crate.x += d
+    true
+}
+
+fn crate_supported(g: Game) -> bool { hits_tiles(g, g.crate.x, g.crate.y + 1, TILE, TILE) }
+
+fn move_x(mut g: Game, who: u64) {
+    let sum = g.cats[who].rx + g.cats[who].vx
+    let n = sum / 256
+    g.cats[who].rx = sum - n * 256
+    let d: i64 = if n < 0 { -1 } else { 1 }
+    for _ in 0..abs(n) {
+        let c = g.cats[who]
+        if hits_tiles(g, c.x + d, c.y, c.w, c.h) { return }
+        if hits_crate(g, c.x + d, c.y, c.w, c.h) {
+            if who != MIUKI || !c.grounded || !push_crate(mut g, d) { return }
+        }
+        g.cats[who].x += d
+    }
+}
+
+fn move_y(mut g: Game, who: u64) {
+    let sum = g.cats[who].ry + g.cats[who].vy
+    let n = sum / 256
+    g.cats[who].ry = sum - n * 256
+    let d: i64 = if n < 0 { -1 } else { 1 }
+    for _ in 0..abs(n) {
+        let c = g.cats[who]
+        if blocked(g, c.x, c.y + d, c.w, c.h) || (d > 0 && on_bridge(g, who)) {
+            g.cats[who].vy = 0
+            g.cats[who].ry = 0
+            return
+        }
+        g.cats[who].y += d
+    }
+}
+
+fn fall(mut g: Game, who: u64) {
+    g.cats[who].vy = std.num.min(g.cats[who].vy + GRAVITY, MAX_FALL)
+    move_y(mut g, who)
+    let on = g.cats[who].vy >= 0 && supported(g, who)
+    g.cats[who].grounded = on
+    if on {
+        g.cats[who].vy = 0
+        g.cats[who].coyote = 6
+    } else if g.cats[who].coyote > 0 {
+        g.cats[who].coyote -= 1
+    }
+}
+
+// ---- Skills ----
+
+fn set_mode(mut g: Game, who: u64, mode: Mode, timer: i64) {
+    g.cats[who].mode = mode
+    g.cats[who].timer = timer
+}
+
+/// Scare a cat back to the last safe place it passed. Nobody gets hurt.
+fn spook(mut g: Game, who: u64) {
+    if g.cats[who].mode == .Spooked { return }
+    set_mode(mut g, who, .Spooked, SPOOK_FRAMES)
+    g.cats[who].vx = 0
+    g.sfx |= SFX_SPOOK
+}
+
+fn come_back(mut g: Game, who: u64) {
+    let c = g.cats[who]
+    let to = find('C')
+    for s in find_all('C') {
+        if s.x <= c.x { to = s }
+    }
+    g.cats[who] = Cat { x: to.x, y: to.y + TILE - c.h, w: c.w, h: c.h }
+}
+
+/// Whether there is a scratching post right beside Cranti's back feet, on the side she faces.
+fn post_beside(c: Cat, y: i64) -> bool {
+    let x = if c.dir > 0 { c.x + c.w } else { c.x - 1 }
+    x >= 0 && y >= 0 && tile(x / TILE, y / TILE) == 'c'
+}
+
+fn swipe(mut g: Game) {
+    let c = g.cats[CRANTI]
+    set_mode(mut g, CRANTI, .Swipe, SWIPE_FRAMES)
+    g.sfx |= SFX_SWIPE
+    let x = if c.dir > 0 { c.x + c.w } else { c.x - SWIPE_RANGE }
+    let r = g.rat
+    if r.fleeing == 0 && overlaps(x, SWIPE_RANGE, r.x, TILE) && overlaps(c.y, c.h, r.y - 8, 8) {
+        g.rat.fleeing = 1
+        g.rat.dir = c.dir
+    }
+    let b = g.crate
+    // The rope hangs from the ceiling down to the middle of the box.
+    if b.hanging && overlaps(x, SWIPE_RANGE, b.x, TILE) && c.y < b.y {
+        g.crate.hanging = false
+    }
+}
+
+pub fn switch_in_reach(g: Game) -> bool {
+    let c = g.cats[MISSY]
+    let s = find('S')
+    !g.switch_on && c.grounded && abs(c.cx() - s.x - TILE / 2) <= 16
+        && s.y < c.feet() && c.feet() - s.y <= REACH_UP
+}
+
+/// The gap Missy would bridge from where she stands, if there is one she can span.
+pub fn gap_ahead(g: Game) -> Option<Bridge> {
+    let c = g.cats[MISSY]
+    if !c.grounded { return .None }
+    let row = c.feet() / TILE
+    let front = if c.dir > 0 { (c.x + c.w - 1) / TILE } else { c.x / TILE }
+    let first = front
+    // The edge may be up to a tile and a half ahead.
+    let looked: i64 = 0
+    while solid_tile(g, first, row) {
+        first += c.dir
+        looked += 1
+        if looked > 2 || solid_tile(g, first, row - 1) { return .None }
+    }
+    let n: i64 = 0
+    while !solid_tile(g, first + n * c.dir, row) {
+        n += 1
+        if n > BRIDGE_MAX { return .None }
+    }
+    if n < 2 || solid_tile(g, first + n * c.dir, row - 1) { return .None }
+    let left = if c.dir > 0 { first } else { first - n + 1 }
+    .Some(Bridge { on: true, x0: left * TILE, x1: (left + n) * TILE, y: row * TILE })
+}
+
+fn bridge_busy(g: Game) -> bool { on_bridge(g, MIUKI) || on_bridge(g, CRANTI) }
+
+/// Missy lets go and pulls herself up on one side of the gap.
+fn end_bridge(mut g: Game, d: i64) {
+    if bridge_busy(g) { return }
+    let c = g.cats[MISSY]
+    let x = if d > 0 { g.bridge.x1 + 2 } else { g.bridge.x0 - c.w - 2 }
+    if blocked(g, x, g.bridge.y - c.h, c.w, c.h) { return }
+    g.bridge.on = false
+    g.cats[MISSY].x = x
+    g.cats[MISSY].y = g.bridge.y - c.h
+    g.cats[MISSY].dir = d
+    set_mode(mut g, MISSY, .Normal, 0)
+}
+
+fn stretch(mut g: Game) {
+    g.sfx |= SFX_STRETCH
+    if !switch_in_reach(g) {
+        if gap_ahead(g) is .Some(b) {
+            g.bridge = b
+            g.cats[MISSY].vx = 0
+            set_mode(mut g, MISSY, .Bridge, 0)
+            return
+        }
+    }
+    set_mode(mut g, MISSY, .Reach, REACH_FRAMES)
+}
+
+fn near_lever(g: Game) -> bool {
+    let c = g.cats[MIUKI]
+    let l = find('L')
+    c.grounded && abs(c.cx() - l.x - TILE / 2) <= 22 && abs(c.feet() - l.y - TILE) < TILE
+}
+
+fn heave(mut g: Game) {
+    if near_lever(g) && !g.lever_on {
+        g.lever_on = true
+        g.sfx |= SFX_THUD
+    }
+}
+
+// ---- One frame of each cat ----
+
+fn walk_speed(who: u64) -> i64 {
+    match who {
+        0 => 330
+        1 => 400
+        _ => 500
+    }
+}
+
+/// `held` is what the player holds and `hit` is what they pressed this very frame. Both are zero
+/// for the two cats the player isn't controlling.
+fn step_cat(mut g: Game, who: u64, held: u32, hit: u32) {
+    let c = g.cats[who]
+    let want: i64 = (if held & KEY_RIGHT != 0 { 1 } else { 0 }) - (if held & KEY_LEFT != 0 { 1 } else { 0 })
+    g.cats[who].pushing = false
+    if c.timer > 0 { g.cats[who].timer -= 1 }
+
+    match c.mode {
+        .Spooked => {
+            if g.cats[who].timer == 0 { come_back(mut g, who) }
+            return
+        }
+        .Bridge => {
+            if hit & KEY_LEFT != 0 { end_bridge(mut g, -1) }
+            else if hit & KEY_RIGHT != 0 { end_bridge(mut g, 1) }
+            else if hit & KEY_SKILL != 0 { end_bridge(mut g, -c.dir) }
+            return
+        }
+        .Charm => {
+            if hit & (KEY_CHARM | KEY_SKILL | KEY_LEFT | KEY_RIGHT) != 0 { set_mode(mut g, who, .Normal, 0) }
+            else if g.frame % 60 == 0 { g.sfx |= SFX_PURR }
+            fall(mut g, who)
+            return
+        }
+        .Reach => {
+            if c.timer == REACH_FRAMES / 2 && switch_in_reach(g) {
+                g.switch_on = true
+                g.sfx |= SFX_SWITCH
+            }
+            if g.cats[who].timer == 0 { set_mode(mut g, who, .Normal, 0) }
+            fall(mut g, who)
+            return
+        }
+        .Climb => {
+            climb(mut g, held, hit)
+            return
+        }
+        .Swipe => { if g.cats[who].timer == 0 { set_mode(mut g, who, .Normal, 0) } }
+        .Normal => {}
+    }
+
+    if want != 0 { g.cats[who].dir = want }
+    g.cats[who].vx = want * walk_speed(who)
+    if want == 0 { g.cats[who].rx = 0 }
+
+    match who {
+        0 => { if hit & KEY_SKILL != 0 { heave(mut g) } }
+        1 => {
+            if hit & KEY_SKILL != 0 && c.grounded {
+                stretch(mut g)
+                return
+            }
+            if hit & KEY_CHARM != 0 && c.grounded {
+                g.cats[who].vx = 0
+                set_mode(mut g, who, .Charm, 0)
+                g.sfx |= SFX_PURR
+                return
+            }
+        }
+        _ => {
+            if hit & (KEY_JUMP | KEY_UP) != 0 && c.coyote > 0 {
+                g.cats[who].vy = -JUMP
+                g.cats[who].coyote = 0
+                g.sfx |= SFX_JUMP
+            }
+            if hit & KEY_SKILL != 0 && c.mode == .Normal { swipe(mut g) }
+            let now = g.cats[who]
+            let grab = want != 0 && !now.grounded || held & KEY_UP != 0
+            if grab && now.vy > -JUMP / 2 && post_beside(now, now.y) && post_beside(now, now.feet() - 1) {
+                g.cats[who].vx = 0
+                g.cats[who].vy = 0
+                set_mode(mut g, who, .Climb, 0)
+                return
+            }
+        }
+    }
+    move_x(mut g, who)
+    fall(mut g, who)
+}
+
+/// Cranti hangs on by her claws until she climbs over the top, jumps off or reaches the floor.
+fn climb(mut g: Game, held: u32, hit: u32) {
+    let c = g.cats[CRANTI]
+    if hit & KEY_JUMP != 0 {
+        g.cats[CRANTI].dir = -c.dir
+        g.cats[CRANTI].vy = -JUMP * 3 / 4
+        set_mode(mut g, CRANTI, .Normal, 0)
+        g.sfx |= SFX_JUMP
+        return
+    }
+    let up = held & KEY_UP != 0
+    let down = held & KEY_DOWN != 0
+    g.cats[CRANTI].vy = if up { -CLIMB } else if down { CLIMB } else { 0 }
+    move_y(mut g, CRANTI)
+    g.cats[CRANTI].vy = 0
+    let now = g.cats[CRANTI]
+    if !post_beside(now, now.feet() - 1) {
+        // Past the end of the post: over the top if there's room, otherwise let go.
+        if up && !blocked(g, now.x + now.dir * 6, now.y, now.w, now.h) { g.cats[CRANTI].x += now.dir * 6 }
+        set_mode(mut g, CRANTI, .Normal, 0)
+    } else if down && supported(g, CRANTI) {
+        set_mode(mut g, CRANTI, .Normal, 0)
+    }
+}
+
+// ---- The rest of the house ----
+
+fn step_crate(mut g: Game) {
+    if g.crate.hanging { return }
+    if crate_supported(g) {
+        g.crate.vy = 0
+        g.crate.ry = 0
+        return
+    }
+    g.crate.vy = std.num.min(g.crate.vy + GRAVITY, MAX_FALL)
+    let sum = g.crate.ry + g.crate.vy
+    let n = sum / 256
+    g.crate.ry = sum - n * 256
+    for _ in 0..n {
+        if crate_supported(g) {
+            g.sfx |= SFX_THUD
+            break
+        }
+        g.crate.y += 1
+        // Anyone underneath hops on top.
+        for i: u64 in 0..3 {
+            let c = g.cats[i]
+            if c.mode != .Bridge && hits_crate(g, c.x, c.y, c.w, c.h) { g.cats[i].y = g.crate.y - c.h }
+        }
+    }
+    // A box lost in the water turns up on its rope again.
+    if g.crate.y > VIEW_H { g.crate = hanging_crate() }
+}
+
+fn step_plates(mut g: Game) {
+    let down = false
+    for p in find_all('P') {
+        let m = g.cats[MIUKI]
+        let miuki = m.mode != .Spooked && m.feet() == p.y + TILE && overlaps(m.x, m.w, p.x, TILE)
+        let box = !g.crate.hanging && g.crate.y == p.y && overlaps(g.crate.x, TILE, p.x, TILE)
+        if miuki || box { down = true }
+    }
+    if down != g.plate_down { g.sfx |= SFX_CLICK }
+    g.plate_down = down
+
+    let hole = find('B')
+    let filled = !g.crate.hanging && g.crate.x == hole.x && g.crate.y == hole.y
+    if filled && !g.hole_filled { g.sfx |= SFX_SWITCH }
+    g.hole_filled = filled
+
+    g.hatch = slide_door(g, 'H', g.hatch, g.plate_down)
+    g.gate = slide_door(g, 'G', g.gate, g.hole_filled)
+    g.last_gate = slide_door(g, 'D', g.last_gate, g.switch_on)
+}
+
+/// Doors never close on a cat.
+fn slide_door(g: Game, mark: u8, open: i64, want: bool) -> i64 {
+    if want { return std.num.min(open + 1, 16) }
+    for t in find_all(mark) {
+        if cat_in(g, t.x, t.y, TILE, TILE) { return open }
+    }
+    std.num.max(open - 1, 0)
+}
+
+fn step_trap(mut g: Game) {
+    if g.trap_flat { return }
+    let t = find('T')
+    for i: u64 in 0..3 {
+        let c = g.cats[i]
+        if c.mode != .Spooked && overlaps(c.x, c.w, t.x + 2, TILE - 4) && c.feet() > t.y + TILE - 5 {
+            if i == MIUKI {
+                g.trap_flat = true
+                g.sfx |= SFX_THUD
+                return
+            }
+            spook(mut g, i)
+        }
+    }
+}
+
+fn step_rat(mut g: Game) {
+    let r = g.rat
+    if r.fleeing > 0 {
+        if r.fleeing < 60 {
+            g.rat.fleeing += 1
+            g.rat.x += r.dir * 3
+        }
+        return
+    }
+    let home = find('R').x
+    if g.frame % 2 == 0 { g.rat.x += r.dir }
+    if g.rat.x <= home - 16 { g.rat.dir = 1 }
+    if g.rat.x >= home + 32 { g.rat.dir = -1 }
+    for i: u64 in 0..3 {
+        let c = g.cats[i]
+        if overlaps(c.x, c.w, r.x + 2, 12) && overlaps(c.y, c.h, r.y - 8, 8) { spook(mut g, i) }
+    }
+}
+
+fn step_dog(mut g: Game) {
+    if g.dog.bark > 0 { g.dog.bark -= 1 }
+    if g.lever_on {
+        g.dog.mood = .Eating
+        let bowl = find('F').x - 20
+        if g.dog.x != bowl { g.dog.dir = if g.dog.x < bowl { 1 } else { -1 } }
+        else { g.dog.dir = 1 }
+        for _ in 0..2 {
+            if g.dog.x != bowl { g.dog.x += g.dog.dir }
+        }
+        return
+    }
+    let m = g.cats[MISSY]
+    if m.mode == .Charm && abs(m.cx() - g.dog.x) <= CHARM_RANGE && abs(m.feet() - g.dog.y) < 32 {
+        g.dog.dazed = 60
+        g.dog.dir = if m.cx() > g.dog.x { 1 } else { -1 }
+        if abs(m.cx() - g.dog.x) > 48 && g.frame % 2 == 0 { g.dog.x += g.dog.dir }
+    }
+    if g.dog.dazed > 0 {
+        g.dog.dazed -= 1
+        g.dog.mood = .Charmed
+        return
+    }
+    g.dog.mood = .Guarding
+    let home = find('K').x
+    if g.dog.x <= home - 48 { g.dog.dir = 1 }
+    if g.dog.x >= home + 48 { g.dog.dir = -1 }
+    if g.dog.bark == 0 && g.frame % 2 == 0 { g.dog.x += g.dog.dir }
+    for i: u64 in 0..3 {
+        let c = g.cats[i]
+        if c.mode != .Spooked && abs(c.cx() - g.dog.x) < DOG_SENSE && abs(c.feet() - g.dog.y) < 40 {
+            g.dog.dir = if c.cx() > g.dog.x { 1 } else { -1 }
+            g.dog.bark = 40
+            spook(mut g, i)
+        }
+    }
+}
+
+fn step_water(mut g: Game) {
+    for i: u64 in 0..3 {
+        if g.cats[i].mode != .Bridge && g.cats[i].y > 14 * TILE { spook(mut g, i) }
+    }
+}
+
+pub fn at_exit(g: Game, who: u64) -> bool {
+    let c = g.cats[who]
+    c.mode != .Spooked && c.x >= find('E').x - 4
+}
+
+/// The middle of whatever the camera should show.
+fn focus(g: Game) -> i64 {
+    let c = g.cats[g.active]
+    if c.mode == .Bridge { (g.bridge.x0 + g.bridge.x1) / 2 } else { c.cx() + c.dir * 24 }
+}
+
+fn step_camera(mut g: Game) {
+    let most = map_width() * TILE - VIEW_W
+    let to = std.num.clamp(focus(g) - VIEW_W / 2, 0, most)
+    let gap = to - g.cam
+    g.cam += if abs(gap) < 12 { if gap > 0 { 1 } else if gap < 0 { -1 } else { 0 } } else { gap / 12 }
+}
+
+/// Run one 60th of a second.
+pub fn Game.step(mut g: Game, keys: u32) {
+    let hit = keys & ~g.keys
+    g.keys = keys
+    g.frame += 1
+    g.sfx = 0
+    if hit & KEY_RESTART != 0 {
+        g = Game.start()
+        g.keys = keys
+        return
+    }
+    if hit & KEY_NEXT != 0 { g.active = (g.active + 1) % 3 }
+    if hit & KEY_MIUKI != 0 { g.active = MIUKI }
+    if hit & KEY_MISSY != 0 { g.active = MISSY }
+    if hit & KEY_CRANTI != 0 { g.active = CRANTI }
+    for i: u64 in 0..3 {
+        if i == g.active && !g.won { step_cat(mut g, i, keys, hit) } else { step_cat(mut g, i, 0, 0) }
+    }
+    step_crate(mut g)
+    step_plates(mut g)
+    step_trap(mut g)
+    step_rat(mut g)
+    step_dog(mut g)
+    step_water(mut g)
+    step_camera(mut g)
+    if !g.won && at_exit(g, MIUKI) && at_exit(g, MISSY) && at_exit(g, CRANTI) {
+        g.won = true
+        g.sfx |= SFX_WIN
+    }
+}

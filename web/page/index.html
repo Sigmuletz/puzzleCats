@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>puzzleCats</title>
+<meta name="claude:search" content="A small puzzle platformer for the browser in the spirit of The Lost Vikings. The player switches between three cats, Miuki, Missy and Cranti, and combines their skills to get all of them to a cushion at the end of a house level. Hand-drawn cartoon cats in a teal, wood and red room.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@500;800&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#3b2036;--ink:#fff3e2;--deep:#28142a;--red:#e8506a;--sun:#ffe14d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:500 16px/1.4 Grandstander,"Trebuchet MS",sans-serif;display:grid;justify-items:center;align-content:start;overflow-x:clip}
+main{width:min(100vw,calc((100vh - 210px)*480/272),1240px);min-width:min(100vw,480px);padding:12px;display:grid;gap:10px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{margin:0;font-size:30px;line-height:1.05;font-weight:800}
+h1 small{font-size:15px;font-weight:500}
+.stage{position:relative;border-radius:14px;overflow:hidden;background:#7fb3a8;box-shadow:0 0 0 5px var(--deep)}
+canvas{display:block;width:100%;aspect-ratio:480/272;touch-action:none}
+.cover{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:16px;text-align:center;background:#28142acc}
+.cover[hidden]{display:none}
+.cover p{margin:0;max-width:34ch}
+button{font:inherit;color:inherit;background:var(--deep);border:0;border-radius:12px;min-height:44px;padding:6px 14px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.play{background:var(--red);color:#28142a;font-size:22px;font-weight:800;padding:10px 32px}
+#hint{margin:0;min-height:2.8em;text-wrap:balance;text-align:center}
+.cats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cats button{text-align:left;line-height:1.25;padding:8px 12px}
+.cats b{display:block;font-size:18px;font-weight:800}
+.cats small{font-size:13px}
+.cats [aria-pressed=true]{background:var(--sun);color:#28142a}
+.pad{display:none;justify-content:space-between;align-items:start;gap:8px}
+.pad div{display:flex;flex-wrap:wrap;gap:8px}
+.pad div:first-child{flex:none}
+.pad div:last-child{justify-content:flex-end}
+.pad button{min-width:54px;min-height:54px;font-weight:800}
+.pad [hidden]{display:none}
+.pad svg{display:block;width:22px;height:22px;margin:auto;fill:currentColor}
+.pad button.down{background:var(--red);color:#28142a}
+.keys{margin:0;text-align:center;font-size:14px}
+kbd{font:inherit;font-weight:800;color:var(--sun)}
+@media(pointer:coarse){.pad{display:flex}.keys{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>puzzleCats <small>__VERSION__</small></h1><button id="restart">Restart</button></header>
+<div class="stage">
+<canvas id="view" aria-label="The game: three cats in a house"></canvas>
+<div class="cover" id="cover"><p id="message">Get Miuki, Missy and Cranti to the cushion. None of them can do it alone.</p><button class="play" id="play" disabled>Loading</button></div>
+</div>
+<p id="hint"></p>
+<div class="cats" id="cats">
+<button data-key="256" aria-pressed="true"><b>Miuki</b><small>Heavy. Pushes boxes, pulls levers</small></button>
+<button data-key="512" aria-pressed="false"><b>Missy</b><small>Stretches far, charms animals</small></button>
+<button data-key="1024" aria-pressed="false"><b>Cranti</b><small>Jumps, climbs, swipes</small></button>
+</div>
+<div class="pad" id="pad">
+<div>
+<button data-key="1" aria-label="Left"><svg viewBox="0 0 20 20"><path d="M15 2v16L3 10z"/></svg></button>
+<button data-key="2" aria-label="Right"><svg viewBox="0 0 20 20"><path d="M5 2v16l12-8z"/></svg></button>
+<button data-key="4" data-cat="2" aria-label="Up"><svg viewBox="0 0 20 20"><path d="M2 15h16L10 3z"/></svg></button>
+<button data-key="8" data-cat="2" aria-label="Down"><svg viewBox="0 0 20 20"><path d="M2 5h16l-8 12z"/></svg></button>
+</div>
+<div>
+<button data-key="64" data-cat="1">Charm</button>
+<button data-key="16" data-cat="2">Jump</button>
+<button data-key="32" id="skill">Pull</button>
+</div>
+</div>
+<p class="keys"><kbd>Arrows</kbd> or <kbd>WASD</kbd> move and climb, <kbd>Space</kbd> jump, <kbd>E</kbd> skill, <kbd>Q</kbd> charm, <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> or <kbd>Tab</kbd> switch cat, <kbd>R</kbd> restart</p>
+</main>
+<script src="main.js"></script>
+</body>
+</html>

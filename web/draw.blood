@@ -1,0 +1,289 @@
+namespace puzzlecats.web
+
+const INK: u32 = 0x2b2028ff
+const PINK: u32 = 0xf08a9bff
+const WHITE: u32 = 0xffffffff
+
+fn f(n: i64) -> f64 { n.to_f64() }
+
+/// A smooth wave between -1 and 1 that repeats every `period` frames.
+fn wave(frame: i64, period: i64) -> f64 {
+    let p = f(frame % period) / f(period)
+    let t = if p < 0.5 { p * 2.0 } else { 2.0 - p * 2.0 }
+    (t * t * (3.0 - 2.0 * t)) * 2.0 - 1.0
+}
+
+pub fn draw(g: puzzlecats.Game) needs { Canvas } {
+    let cam = f(g.cam)
+    draw_room(g, cam)
+    draw_gadgets(g, cam)
+    draw_dog(g, cam)
+    draw_rat(g, cam)
+    // Missy goes under whoever is walking over her. Otherwise the cat being controlled is on top.
+    if g.bridge.on { draw_cat(g, puzzlecats.MISSY, cam) }
+    for i: u64 in 0..3 {
+        if i != g.active && !(g.bridge.on && i == puzzlecats.MISSY) { draw_cat(g, i, cam) }
+    }
+    if !(g.bridge.on && g.active == puzzlecats.MISSY) { draw_cat(g, g.active, cam) }
+    draw_marker(g, cam)
+    if g.won { draw_hearts(f(puzzlecats.VIEW_W) / 2.0, 110.0, g.frame, 9) }
+    Canvas.hint(hint(g))
+}
+
+// ---- Things in the house ----
+
+/// A door that slides up into the wall: `open` runs from 0 (shut) to 16 (out of sight).
+fn draw_gate(mark: u8, name: str, open: i64, cam: f64) needs { Canvas } {
+    let top = puzzlecats.find(mark)
+    let left = 48.0 * f(16 - open) / 16.0
+    if left > 0.0 { tile(name, 0.0, 48.0 - left, 11.0, left, f(top.x) + 2.5 - cam, f(top.y)) }
+}
+
+fn draw_gadgets(g: puzzlecats.Game, cam: f64) needs { Canvas } {
+    let trap = puzzlecats.find('T')
+    let floor = f(trap.y) + T
+    let tx = f(trap.x) + 8.0 - cam
+    if g.trap_flat { draw_strip(TRAP_FLAT, 0, tx, floor + 0.5, 1.0) } else { draw_strip(TRAP_SET, 0, tx, floor + 0.5, 1.0) }
+
+    let plate = f(puzzlecats.find('P').x) - cam
+    tile(if g.plate_down { "world/plate_down" } else { "world/plate_up" }, 0.0, 0.0, 32.0, 6.0, plate, floor - 5.2)
+
+    // The hatch lies flat, so it slides sideways.
+    let hatch = puzzlecats.find('H')
+    let shut = 32.0 * f(16 - g.hatch) / 16.0
+    if shut > 0.0 { tile("world/hatch", 32.0 - shut, 0.0, shut, 10.0, f(hatch.x) - cam, f(hatch.y) + 3.0) }
+    draw_gate('G', "world/gate_blue", g.gate, cam)
+    draw_gate('D', "world/gate_purple", g.last_gate, cam)
+
+    // The rope runs from the ceiling to the box, or to where Cranti cut it.
+    let from = puzzlecats.find('O')
+    let rope = f(from.x) - cam
+    let y: i64 = 16
+    while y < if g.crate.hanging { from.y } else { 32 } {
+        tile("world/rope", 0.0, 0.0, 4.0, T, rope + 6.0, f(y))
+        y += 16
+    }
+    if !g.crate.hanging { tile("world/rope_end", 0.0, 0.0, 8.0, 8.0, rope + 4.0, 31.0) }
+    draw_strip(BOX, 0, f(g.crate.x) + 8.0 - cam, f(g.crate.y) + T, 1.0)
+
+    let lever = f(puzzlecats.find('L').x) + 8.0 - cam
+    if g.lever_on { draw_strip(LEVER_ON, 0, lever, floor, 1.0) } else { draw_strip(LEVER_OFF, 0, lever, floor, 1.0) }
+
+    let paw = puzzlecats.find('S')
+    let sx = f(paw.x) + 8.0 - cam
+    let sy = f(paw.y) + 8.0
+    if g.switch_on { draw_strip(SWITCH_GREEN, 0, sx, sy, 1.0) } else { draw_strip(SWITCH_RED, 0, sx, sy, 1.0) }
+
+    let goal = f(puzzlecats.find('E').x) + 48.0 - cam
+    draw_strip(CUSHION, 0, goal, floor + 3.0, 1.0)
+    draw_paw(goal, floor - 52.0, WHITE)
+}
+
+fn draw_paw(x: f64, y: f64, color: u32) needs { Canvas } {
+    Canvas.oval(x, y + 2.0, 3.4, 2.8, 0.0, color)
+    Canvas.oval(x - 4.2, y - 0.8, 1.4, 1.8, 0.0, color)
+    Canvas.oval(x - 1.5, y - 3.2, 1.4, 1.8, 0.0, color)
+    Canvas.oval(x + 1.5, y - 3.2, 1.4, 1.8, 0.0, color)
+    Canvas.oval(x + 4.2, y - 0.8, 1.4, 1.8, 0.0, color)
+}
+
+fn draw_heart(x: f64, y: f64, s: f64) needs { Canvas } {
+    Canvas.oval(x - s * 0.5, y, s * 0.6, s * 0.6, 0.0, PINK)
+    Canvas.oval(x + s * 0.5, y, s * 0.6, s * 0.6, 0.0, PINK)
+    Canvas.tri(x - s * 1.05, y + s * 0.2, x + s * 1.05, y + s * 0.2, x, y + s * 1.4, PINK)
+}
+
+fn draw_hearts(x: f64, y: f64, frame: i64, n: i64) needs { Canvas } {
+    for i in 0..n {
+        let age = (frame + i * 90 / n) % 90
+        let side = f(i * 2 - n + 1) * 7.0
+        draw_heart(x + side + wave(frame + i * 31, 70) * 3.0, y - f(age) * 0.4, 3.5)
+    }
+}
+
+// ---- Animals ----
+
+fn draw_rat(g: puzzlecats.Game, cam: f64) needs { Canvas } {
+    let r = g.rat
+    if r.fleeing >= 60 { return }
+    let x = f(r.x) + 8.0 - cam
+    if r.fleeing > 0 { draw_strip(RAT_FLEE, 0, x, f(r.y - r.fleeing % 8), f(r.dir)) }
+    else { draw_strip(RAT_WALK, g.frame, x, f(r.y), f(r.dir)) }
+}
+
+/// The dog, and the bowl in front of its nose.
+fn draw_dog(g: puzzlecats.Game, cam: f64) needs { Canvas } {
+    let dog = g.dog
+    let d = f(dog.dir)
+    let x = f(dog.x) - cam
+    let y = f(dog.y)
+    let bowl = puzzlecats.find('F')
+    if dog.mood == .Charmed {
+        draw_strip(DOG_CHARM, g.frame, x, y, d)
+        draw_hearts(x + d * 14.0, y - 46.0, g.frame, 3)
+    } else if dog.mood == .Eating && dog.x == bowl.x - 20 {
+        draw_strip(DOG_EAT, 0, x, y, d)
+    } else if dog.bark > 0 {
+        let hop = if dog.bark > 20 { 3.0 } else { 0.0 }
+        draw_strip(DOG_BARK, 0, x, y - hop, d)
+        for i in 0..3i64 {
+            let a = f(i - 1) * 7.0
+            let hy = y - 31.0 - hop
+            Canvas.curve(x + d * 33.0, hy + a * 0.6, x + d * 36.0, hy + a * 0.8, x + d * 40.0, hy + a, 2.0, WHITE)
+        }
+    } else {
+        draw_strip(DOG_WALK, g.frame, x, y, d)
+    }
+    let bx = f(bowl.x) + 8.0 - cam
+    if g.lever_on { draw_strip(BOWL_FULL, 0, bx, y + 0.5, 1.0) } else { draw_strip(BOWL_EMPTY, 0, bx, y + 0.5, 1.0) }
+}
+
+/// How high Missy's back is above the floor when she is a bridge.
+const BACK: f64 = 9.0
+
+/// How far to raise a cat that is walking over Missy. The rules keep the walk flat, and this only
+/// changes the picture: up over her hind legs, along her back and down by her head.
+fn lift(g: puzzlecats.Game, who: u64) -> f64 {
+    if !g.bridge.on || who == puzzlecats.MISSY { return 0.0 }
+    let c = g.cats[who]
+    if c.feet() > g.bridge.y || c.mode == .Spooked { return 0.0 }
+    let x = f(c.cx())
+    let inside = std.num.min(x - f(g.bridge.x0) + 6.0, f(g.bridge.x1) + 6.0 - x)
+    BACK * std.num.clamp(inside / 12.0, 0.0, 1.0)
+}
+
+fn draw_cat(g: puzzlecats.Game, who: u64, cam: f64) needs { Canvas } {
+    let c = g.cats[who]
+    let x = f(c.cx()) - cam
+    let y = f(c.feet()) - lift(g, who)
+    let d = f(c.dir)
+    // Cats breathe and step out of time with each other.
+    let clock = g.frame + who.to_i64() * 23
+    match c.mode {
+        .Bridge => {
+            draw_bridge(f(g.bridge.x0) - cam, f(g.bridge.x1) - cam, f(g.bridge.y), d)
+            return
+        }
+        .Climb => {
+            let moving = g.active == who && g.keys & (puzzlecats.KEY_UP | puzzlecats.KEY_DOWN) != 0
+            draw_strip(CRANTI_CLIMB, clock, x, y + if moving { wave(g.frame, 18) } else { 0.0 }, d)
+            return
+        }
+        .Reach => {
+            draw_reacher(g, c, x, y)
+            return
+        }
+        .Charm => {
+            draw_strip(MISSY_CHARM, clock, x, y, d)
+            draw_hearts(x, y - 38.0, g.frame, 4)
+            return
+        }
+        .Spooked => {
+            // Straight up in the air with every hair on end.
+            let up = 16.0 - abs_f(f(c.timer) - 34.0) * 0.5
+            let high = y - std.num.max(up, 0.0)
+            match who {
+                0 => draw_strip(MIUKI_FRIGHT, clock, x, high, d)
+                1 => draw_strip(MISSY_FRIGHT, clock, x, high, d)
+                _ => draw_strip(CRANTI_FRIGHT, clock, x, high, d)
+            }
+            return
+        }
+        .Swipe => {
+            draw_strip(CRANTI_SWIPE, clock, x, y, d)
+            let s = f(16 - c.timer)
+            for i in 0..3i64 {
+                let oy = f(i) * 4.0
+                Canvas.curve(x + d * 15.0, y - 23.0 + oy, x + d * 30.0, y - 19.0 + oy, x + d * (18.0 + s * 0.5), y - 9.0 + oy, 1.4, WHITE)
+            }
+            return
+        }
+        .Normal => {}
+    }
+    let walking = c.vx != 0
+    match who {
+        0 => if c.pushing { draw_strip(MIUKI_PUSH, clock, x, y, d) }
+            else if walking { draw_strip(MIUKI_WALK, clock, x, y, d) }
+            else { draw_strip(MIUKI_IDLE, clock, x, y, d) }
+        1 => if walking { draw_strip(MISSY_WALK, clock, x, y, d) } else { draw_strip(MISSY_IDLE, clock, x, y, d) }
+        _ => if !c.grounded { draw_strip(CRANTI_JUMP, clock, x, y, d) }
+            else if walking { draw_strip(CRANTI_WALK, clock, x, y, d) }
+            else { draw_strip(CRANTI_IDLE, clock, x, y, d) }
+    }
+}
+
+fn abs_f(n: f64) -> f64 { if n < 0.0 { -n } else { n } }
+
+/// Missy standing up: as tall as the paw switch when there's one to press, and turned to it.
+fn draw_reacher(g: puzzlecats.Game, c: puzzlecats.Cat, x: f64, y: f64) needs { Canvas } {
+    let paw = puzzlecats.find('S')
+    let off = f(paw.x) + 8.0 - f(c.cx())
+    let near = puzzlecats.switch_in_reach(g) || g.switch_on && abs_f(off) <= 16.0
+    // Up and back down again, with a moment at the top.
+    let t = std.num.min((1.0 - abs_f(f(c.timer) - 22.0) / 22.0) * 1.8, 1.0)
+    let low = 34.0
+    if !near {
+        draw_reach(x, y, low + (MISSY_REACH.foot_y / DETAIL - low) * t, f(c.dir))
+        return
+    }
+    let d = if off < 0.0 { -1.0 } else { 1.0 }
+    let tall = y - f(paw.y) - 6.0
+    draw_reach(x + (off - d * REACH_AHEAD) * t, y, low + (tall - low) * t, d)
+}
+
+/// The bobbing arrow over the cat being controlled.
+fn draw_marker(g: puzzlecats.Game, cam: f64) needs { Canvas } {
+    let c = g.cats[g.active]
+    if c.mode == .Spooked || c.mode == .Reach || g.won { return }
+    let x = if c.mode == .Bridge { f(g.bridge.x0 + g.bridge.x1) / 2.0 - cam } else { f(c.cx()) - cam }
+    let y = f(c.feet()) - lift(g, g.active) - 42.0 + wave(g.frame, 60) * 2.0
+    Canvas.tri(x - 6.0, y - 1.0, x + 6.0, y - 1.0, x, y + 7.0, INK)
+    Canvas.tri(x - 4.0, y, x + 4.0, y, x, y + 5.0, 0xffe14dff)
+}
+
+// ---- Help ----
+
+/// One line of advice for the cat being controlled, where it stands now.
+fn hint(g: puzzlecats.Game) -> str {
+    if g.won { return "All three made it to the cushion. Nap time! Press R to play again." }
+    let c = g.cats[g.active]
+    let col = c.cx() / puzzlecats.TILE
+    match c.mode {
+        .Bridge => { return "The others can walk over Missy. Press left or right to pull her up on that side." }
+        .Charm => { return "Missy keeps purring while you play another cat. Charm again to stop." }
+        .Spooked => { return "Yikes! Back to somewhere safe." }
+        .Climb => { return "Up and down to climb, jump to let go." }
+        _ => {}
+    }
+    if col < 14 && !g.trap_flat { return "A snap trap. Only Miuki is heavy enough to walk over it and squash it." }
+    if col < 19 {
+        return match g.active {
+            0 => "Cats hate water. Someone with long legs could stretch across."
+            1 => "Walk Missy to the edge and stretch to make a bridge."
+            _ => "Cranti might clear the water. Miuki never will."
+        }
+    }
+    if col < 43 && !g.hole_filled {
+        if g.crate.hanging {
+            if col > 35 { return "Cats don't fit this plate. It needs the box hanging from the rope, and Cranti can cut it down." }
+            return match g.active {
+                0 => "The red floor plate needs a heavy cat. Leave Miuki on it."
+                1 => "This part is for Miuki and Cranti."
+                _ => if g.hatch < 16 && c.y > 100 { "The red hatch is shut. Something heavy on the floor plate opens it." }
+                    else { "Climb the scratching post. Swipe the rat away, then cut the rope." }
+            }
+        }
+        return if g.active == 0 { "Push the box right, into the hole in the floor." } else { "The box is down. Miuki can push it." }
+    }
+    if col < 64 && !g.lever_on {
+        return match g.active {
+            0 => if col > 58 { "Pull the heavy lever to feed the dog." } else { "Don't go near the dog unless Missy is charming it." }
+            1 => "Stay well back and charm the dog, then switch to Miuki."
+            _ => "Claws won't help with a dog this big."
+        }
+    }
+    if col > 63 && !g.switch_on {
+        return if g.active == 1 { "Stand under the paw switch and stretch." } else { "That paw switch is high. Only Missy can stretch that far." }
+    }
+    "Bring all three cats to the cushion on the right."
+}

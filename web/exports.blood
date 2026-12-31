@@ -1,0 +1,55 @@
+namespace puzzlecats.web
+
+/// What `page/main.js` draws with. Sizes are world pixels and colours are 0xRRGGBBAA.
+pub extern service Canvas {
+    fn rect(x: f64, y: f64, w: f64, h: f64, color: u32) = "cv_rect"
+    /// `turn` is in radians, clockwise.
+    fn oval(x: f64, y: f64, rx: f64, ry: f64, turn: f64, color: u32) = "cv_oval"
+    fn tri(x0: f64, y0: f64, x1: f64, y1: f64, x2: f64, y2: f64, color: u32) = "cv_tri"
+    /// A round-ended line from `x0, y0` to `x1, y1` that bends towards `bx, by`.
+    fn curve(x0: f64, y0: f64, bx: f64, by: f64, x1: f64, y1: f64, width: f64, color: u32) = "cv_curve"
+    /// The part `sx, sy, sw, sh` of `page/<name>.png`, drawn into the box `x, y, w, h`, and
+    /// mirrored if `dir` is negative.
+    fn picture(name: [u8], sx: f64, sy: f64, sw: f64, sh: f64, x: f64, y: f64, w: f64, h: f64, dir: f64) = "cv_picture"
+    /// The same without mirroring, for pieces that sit side by side: edges land on whole screen
+    /// pixels, so no line shows between them.
+    fn tile(name: [u8], sx: f64, sy: f64, sw: f64, sh: f64, x: f64, y: f64, w: f64, h: f64) = "cv_tile"
+    /// The line of help under the picture.
+    fn hint(text: [u8]) = "cv_hint"
+}
+
+/// Start a game. The page passes the handle to every other call.
+@export("pc_new")
+pub fn pc_new() -> u64 { std.hot.box_new(puzzlecats.Game.start()) }
+
+/// Run a 60th of a second with the held keys, and return the sounds to play.
+@export("pc_step")
+pub fn pc_step(game: u64, keys: u32) -> u32 {
+    std.hot.with_box_mut<puzzlecats.Game, u32>(game) { mut g =>
+        g.step(keys)
+        g.sfx
+    }
+}
+
+@export("pc_draw")
+pub fn pc_draw(game: u64) needs { Canvas } {
+    let g = std.hot.box_take<puzzlecats.Game>(game)
+    draw(g)
+    std.hot.box_put(game, move g)
+}
+
+/// The cat being controlled, plus 4 once the level is won.
+@export("pc_status")
+pub fn pc_status(game: u64) -> u32 {
+    std.hot.with_box<puzzlecats.Game, u32>(game) { g => g.active.to_u32() + if g.won { 4 } else { 0 } }
+}
+
+/// The library's root. The page never calls it; it names each export so that they're all linked.
+pub fn main() {
+    provide { Canvas } {
+        let game = pc_new()
+        let _ = pc_step(game, 0)
+        let _ = pc_status(game)
+        pc_draw(game)
+    }
+}
