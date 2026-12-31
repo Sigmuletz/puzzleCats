@@ -1,0 +1,31 @@
+# Every push gets the next version number, as a tag: v1, v2, v3 and so on.
+name: Version
+on:
+  push:
+    branches: ['**']
+permissions:
+  contents: write
+# One at a time, so that two pushes never take the same number.
+concurrency:
+  group: version
+  queue: max
+jobs:
+  tag:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tag this push with the next number
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[] | "\(.ref) \(.object.sha)"')
+          numbered=$(grep -E '^refs/tags/v[0-9]+ ' <<< "$tags" || true)
+          if grep -q " $GITHUB_SHA\$" <<< "$numbered"; then
+            echo "This commit already has a version." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          last=$(sed -E 's#^refs/tags/v([0-9]+) .*#\1#' <<< "$numbered" | sort -n | tail -1)
+          next="v$(( ${last:-0} + 1 ))"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$next" -f sha="$GITHUB_SHA" > /dev/null
+          echo "This push is $next." | tee -a "$GITHUB_STEP_SUMMARY"

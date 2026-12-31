@@ -36,3 +36,7 @@ blood test
 
 - `game/` is the rules: the level map (`level.blood`), and movement, skills and gadgets (`game.blood`). It never draws, so `blood test` can play the whole level.
 - `web/` draws the game and exports it to the page. `web/page/` is the page itself, with the drawn cats and world in `web/page/cats/` and `web/page/world/`. `web/moves.blood` lists each animal and object picture's frame size, feet position and speed, and `web/room.blood` builds the room from repeating pieces.
+
+## Versions
+
+Every push to GitHub gets the next version number as a tag (`v1`, `v2` and so on), whichever branch it is on. There is nothing to edit: `.github/workflows/version.yml` does it. The game shows its version beside its name, so push first, then run `./build.sh` to get the new number. To go back to an old version, run `git checkout v1` and build.

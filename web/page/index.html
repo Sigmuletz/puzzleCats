@@ -13,6 +13,7 @@ body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:500 16
 main{width:min(100vw,calc((100vh - 210px)*480/272),1240px);min-width:min(100vw,480px);padding:12px;display:grid;gap:10px}
 header{display:flex;justify-content:space-between;align-items:center;gap:12px}
 h1{margin:0;font-size:30px;line-height:1.05;font-weight:800}
+h1 small{font-size:15px;font-weight:500}
 .stage{position:relative;border-radius:14px;overflow:hidden;background:#7fb3a8;box-shadow:0 0 0 5px var(--deep)}
 canvas{display:block;width:100%;aspect-ratio:480/272;touch-action:none}
 .cover{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:16px;text-align:center;background:#28142acc}
@@ -42,7 +43,7 @@ kbd{font:inherit;font-weight:800;color:var(--sun)}
 </head>
 <body>
 <main>
-<header><h1>puzzleCats</h1><button id="restart">Restart</button></header>
+<header><h1>puzzleCats <small>__VERSION__</small></h1><button id="restart">Restart</button></header>
 <div class="stage">
 <canvas id="view" aria-label="The game: three cats in a house"></canvas>
 <div class="cover" id="cover"><p id="message">Get Miuki, Missy and Cranti to the cushion. None of them can do it alone.</p><button class="play" id="play" disabled>Loading</button></div>
